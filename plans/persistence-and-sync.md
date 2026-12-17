@@ -1,0 +1,44 @@
+# Durable updates and peer synchronization
+
+Proposed December 17, 2026. The first consumer is the [Moxi numerical scratchpad](https://github.com/davidmashburn/moxi/blob/project-planning/docs/design/collaborative-scratchpad.md). Prove that an acknowledged edit survives restart and that offline peers can reconcile. Keep this provider outside the Yjs codec and document core. It advances the [synchronization proposal](mojo-roadmap.md#separate-synchronization-provider) without waiting for async support.
+
+## Baseline and first edit
+
+The Mojo 1.2.0 implementation, tests and lockfile inspected over `main` at `210d0c7` were uncommitted. Pin a reproducible revision or record source and fixture digests before testing. In `ymo/doc.mojo`, `transact` applies edits in sequence before returning encoded bytes. A failed edit or append could leave the live document ahead of durable storage. Test that failure first.
+
+Seed one array with `[1, 2, 3, 4, 5]` and initialize the other replica from that update. Give each writer a distinct client identity. Try deleting the third element and inserting 7 with `insert_any` in one transaction. Verify array indices, update bytes, observer boundaries and the remote result against Yjs 13.6.33. If the pair cannot represent one visible replacement, isolate that gap before promising atomic replacement. Test simultaneous replacements separately. Convergence may retain both insertions. Define a stable cell model if the application requires exactly one value per cell.
+
+## Build the provider, borrow SQLite
+
+Use a small [SQLite C adapter](https://sqlite.org/c3ref/bind_blob.html) with explicit buffer lifetimes. Record journal mode, synchronous settings, filesystem and fault model with the results. Start with one serialized writer per document and these distinct identifiers.
+
+| Identifier | Purpose |
+|---|---|
+| Document ID and local sequence | Order durable records and resume local readers. Sequences are local and may have gaps. |
+| Stable request ID scoped to document and actor | Recognize retries across restart. Bind to the original request content and outcome. Reject reuse with different content. |
+| Yjs state vector and delete information | Determine missing CRDT data across peers. Test delete-only changes even when clocks agree. |
+| Application revision | Invalidate stale observations after visible changes, including deletions. Invalidate old sessions on reopen. |
+
+1. Stage the edit on isolated state reconstructed from committed data for the first prototype. Hold observer notifications, outbound updates and UI success until commit. Verify that staging preserves writer identity and clock continuity.
+2. In one database transaction store the document, sequence, update encoding and bytes, plus request identity and outcome. On failure discard staged state. On ambiguous commit, look up the request before retrying. After commit publish the staged state or rebuild from the journal if publication fails. Keep remote origin metadata to avoid echo loops.
+3. On reopen replay committed updates in order. Compare materialized state and subsequent sync behavior with uninterrupted execution. Treat invalid versions, damaged bytes and missing required history as explicit recovery errors. Keep the original records for diagnosis.
+4. Add durable reader positions only for consumers that require independent replay. Advance after successful processing and design for redelivery. Keep presence, transient proposals and [derived numerical results](https://github.com/davidmashburn/mojj/blob/project-planning/plans/incremental-expressions.md) out of document history.
+
+## Prove recovery before pruning
+
+In the inspected source, `snapshot` contains clocks and a delete set. `doc_from_snapshot` still needs the original document. Test a self-contained checkpoint at a known sequence in a fresh process with no access to the origin. Preserve pending dependencies, deletion history and retry identities, or retain the records required to recover them.
+
+Compare checkpoint plus tail with full replay, including updates arriving after restore from a previously offline peer. Interrupt checkpoint creation and prove fallback to the last valid state. Keep the full journal until these tests pass. Bound later pruning by recovery, lagging readers, retry guarantees and the promised time-travel window. Keeping only the latest record for a document key can discard required CRDT history.
+
+## Simulate the wire first
+
+Use a seeded queue between two real documents. Log the seed, bytes and delivery order. Exchange state vectors and diffs using the [Yjs update model](https://docs.yjs.dev/api/document-updates). Cover duplicates, reordering, delayed dependencies, partition, loss followed by resync, concurrent offline edits and restart of either peer. Compare against Yjs fixtures and use Yrs as a second check where practical. Distinguish document updates from provider framing and ephemeral awareness.
+
+| Fault or action | Required evidence |
+|---|---|
+| Fail the second edit, inject a storage error or kill before commit | No success or leaked intermediate state. Reopen on the previous committed document. |
+| Kill after commit before acknowledgement, then retry | One accepted effect and the original outcome. Conflicting retries fail. |
+| Deliver duplicate updates and reconnect after loss | Both arrays settle on `[1, 2, 7, 4, 5]` for the single replacement. No extra visible delta or endless rebroadcast. |
+| Delete while disconnected, restore, then exchange diffs | Compare content, deletion behavior and a subsequent shared edit. Matching state vectors alone cannot pass. |
+
+Run the existing `pixi run test` suite alongside the new recovery and interoperability cases. Measure commit latency, restart time, database growth and reader lag under a recorded workload. Add Unix sockets for a real second process, then borrow WebSocket and TLS implementations when a browser or remote client needs them. Extract a general log only if independent consumers share replay and retention requirements. Revisit storage when measured write contention, recovery costs or deployment constraints demand it. Distributed consensus and broker operation remain outside this trial.
