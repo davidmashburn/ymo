@@ -1,0 +1,755 @@
+from std.collections import List
+from ymo.binary import Buf, Reader
+
+
+struct AnyValue(ImplicitlyCopyable):
+    var tag: Int
+    var number: Int
+    var text: String
+
+    def __init__(out self, tag: Int, number: Int, text: String):
+        self.tag = tag
+        self.number = number
+        self.text = text
+
+
+def any_null() -> AnyValue:
+    return AnyValue(126, 0, String())
+
+
+def any_undefined() -> AnyValue:
+    return AnyValue(127, 0, String())
+
+
+def any_is_undefined(value: AnyValue) -> Bool:
+    return value.tag == 127
+
+
+
+def any_int(value: Int) raises -> AnyValue:
+    if value > 2147483647 or value < -2147483647:
+        raise Error("content any is not implemented")
+    return AnyValue(125, value, String())
+
+
+def any_bool(value: Bool) -> AnyValue:
+    if value:
+        return AnyValue(120, 1, String())
+    return AnyValue(121, 0, String())
+
+
+def any_string(value: String) -> AnyValue:
+    return AnyValue(119, 0, value)
+
+
+struct AnyParts(ImplicitlyCopyable):
+    var left: String
+    var right: String
+
+    def __init__(out self, left: String, right: String):
+        self.left = left
+        self.right = right
+
+
+def _hex_digit(byte: Int) raises -> Int:
+    if byte >= 48 and byte <= 57:
+        return byte - 48
+    if byte >= 97 and byte <= 102:
+        return byte - 87
+    raise Error("bad hex")
+
+
+def _to_hex(data: List[UInt8]) -> String:
+    var digits = String("0123456789abcdef")
+    var raw = digits.as_bytes()
+    var out = String()
+    for index in range(len(data)):
+        var byte = Int(data[index])
+        out += chr(Int(raw[byte // 16]))
+        out += chr(Int(raw[byte % 16]))
+    return out^
+
+
+def _from_hex(text: String) raises -> List[UInt8]:
+    var raw = text.as_bytes()
+    if len(raw) % 2 != 0:
+        raise Error("odd hex")
+    var out = List[UInt8]()
+    var index = 0
+    while index < len(raw):
+        var value = _hex_digit(Int(raw[index])) * 16 + _hex_digit(Int(raw[index + 1]))
+        out.append(UInt8(value))
+        index += 2
+    return out^
+
+
+def _hex_span(data: List[UInt8], start: Int, end: Int) -> String:
+    var out = List[UInt8]()
+    for index in range(start, end):
+        out.append(data[index])
+    return _to_hex(out)
+
+
+def _write_string(mut buf: Buf, value: String) raises:
+    var raw = value.as_bytes()
+    buf.write_varuint(len(raw))
+    for index in range(len(raw)):
+        buf.write_byte(Int(raw[index]))
+
+
+def _read_string(mut reader: Reader) raises -> String:
+    var count = reader.read_varuint()
+    var raw = reader.read_bytes(count)
+    return String(from_utf8=raw[:])
+
+
+def _write_varint(mut buf: Buf, value: Int) raises:
+    if value > 2147483647 or value < -2147483647:
+        raise Error("content any is not implemented")
+    var negative = value < 0
+    var magnitude = value
+    if negative:
+        magnitude = -value
+    var rest = magnitude // 64
+    var first = magnitude & 63
+    if negative:
+        first |= 64
+    if rest > 0:
+        first |= 128
+    buf.write_byte(first)
+    while rest > 0:
+        var more = rest // 128
+        var byte = rest & 127
+        if more > 0:
+            byte |= 128
+        buf.write_byte(byte)
+        rest = more
+
+
+def _read_varint(mut reader: Reader) raises -> Int:
+    var first = reader.read_byte()
+    var negative = (first & 64) != 0
+    var number = first & 63
+    if (first & 128) != 0:
+        var shift = 6
+        while True:
+            if shift > 30:
+                raise Error("content any is not implemented")
+            var byte = reader.read_byte()
+            number |= (byte & 127) << shift
+            if byte < 128:
+                break
+            shift += 7
+    if number > 2147483647:
+        raise Error("content any is not implemented")
+    if negative:
+        number = -number
+    return number
+
+
+def _write_hex(mut buf: Buf, text: String) raises:
+    var raw = _from_hex(text)
+    for index in range(len(raw)):
+        buf.write_byte(Int(raw[index]))
+
+
+def _write_any(mut buf: Buf, value: AnyValue) raises:
+    if value.tag == 127 or value.tag == 126 or value.tag == 121 or value.tag == 120:
+        buf.write_byte(value.tag)
+        return
+    if value.tag == 116:
+        buf.write_byte(116)
+        var raw = _from_hex(value.text)
+        buf.write_varuint(len(raw))
+        for index in range(len(raw)):
+            buf.write_byte(Int(raw[index]))
+        return
+    if value.tag == 125:
+        buf.write_byte(125)
+        _write_varint(buf, value.number)
+        return
+    if value.tag == 124 or value.tag == 123:
+        buf.write_byte(value.tag)
+        _write_hex(buf, value.text)
+        return
+    if value.tag == 119:
+        buf.write_byte(119)
+        _write_string(buf, value.text)
+        return
+    if value.tag == 117 or value.tag == 118:
+        buf.write_byte(value.tag)
+        buf.write_varuint(value.number)
+        _write_hex(buf, value.text)
+        return
+    raise Error("content any is not implemented")
+
+
+def _read_any(mut reader: Reader) raises -> AnyValue:
+    var tag = reader.read_byte()
+    if tag == 127:
+        return any_undefined()
+    if tag == 126:
+        return any_null()
+    if tag == 116:
+        var count = reader.read_varuint()
+        return AnyValue(116, count, _to_hex(reader.read_bytes(count)))
+    if tag == 125:
+        return any_int(_read_varint(reader))
+    if tag == 124:
+        return AnyValue(124, 0, _to_hex(reader.read_bytes(4)))
+    if tag == 123:
+        return AnyValue(123, 0, _to_hex(reader.read_bytes(8)))
+    if tag == 121:
+        return any_bool(False)
+    if tag == 120:
+        return any_bool(True)
+    if tag == 119:
+        return any_string(_read_string(reader))
+    if tag == 117 or tag == 118:
+        var count = reader.read_varuint()
+        var start = reader.index
+        for _ in range(count):
+            if tag == 118:
+                _ = _read_string(reader)
+            _ = _read_any(reader)
+        return AnyValue(tag, count, _hex_span(reader.data.copy(), start, reader.index))
+    raise Error("content any is not implemented")
+
+
+
+def any_bytes(data: List[UInt8]) -> AnyValue:
+    return AnyValue(116, len(data), _to_hex(data))
+
+
+def any_bytes_data(value: AnyValue) raises -> List[UInt8]:
+    if value.tag != 116:
+        raise Error("not any bytes")
+    return _from_hex(value.text)
+
+
+def any_f32(text: String) raises -> AnyValue:
+    var raw = _from_hex(text)
+    if len(raw) != 4:
+        raise Error("float32 width")
+    return AnyValue(124, 0, _to_hex(raw))
+
+
+def any_f64(text: String) raises -> AnyValue:
+    var raw = _from_hex(text)
+    if len(raw) != 8:
+        raise Error("float64 width")
+    return AnyValue(123, 0, _to_hex(raw))
+
+
+def any_array(values: List[AnyValue]) raises -> AnyValue:
+    var buf = Buf()
+    for index in range(len(values)):
+        _write_any(buf, values[index])
+    return AnyValue(117, len(values), _to_hex(buf.as_list()))
+
+
+def any_object(keys: List[String], values: List[AnyValue]) raises -> AnyValue:
+    if len(keys) != len(values):
+        raise Error("object key count")
+    var buf = Buf()
+    for index in range(len(keys)):
+        _write_string(buf, keys[index])
+        _write_any(buf, values[index])
+    return AnyValue(118, len(keys), _to_hex(buf.as_list()))
+
+
+def encode_any_payload(values: List[AnyValue]) raises -> String:
+    var buf = Buf()
+    for index in range(len(values)):
+        _write_any(buf, values[index])
+    return _to_hex(buf.as_list())
+
+
+def read_any_payload(mut reader: Reader, count: Int) raises -> String:
+    if count < 0:
+        raise Error("struct length must be > 0")
+    var start = reader.index
+    for _ in range(count):
+        _ = _read_any(reader)
+    var end = reader.index
+    var raw = List[UInt8]()
+    for index in range(start, end):
+        raw.append(reader.data[index])
+    return _to_hex(raw)
+
+
+def any_at(payload: String, index: Int) raises -> AnyValue:
+    if index < 0:
+        raise Error("insert index out of range")
+    var reader = Reader(_from_hex(payload))
+    for _ in range(index):
+        _ = _read_any(reader)
+    return _read_any(reader)
+
+
+def any_child(value: AnyValue, index: Int) raises -> AnyValue:
+    if value.tag == 117:
+        if index >= value.number:
+            raise Error("insert index out of range")
+        return any_at(value.text, index)
+    if value.tag == 118:
+        if index < 0 or index >= value.number:
+            raise Error("insert index out of range")
+        var reader = Reader(_from_hex(value.text))
+        for _ in range(index):
+            _ = _read_string(reader)
+            _ = _read_any(reader)
+        _ = _read_string(reader)
+        return _read_any(reader)
+    raise Error("any value has no children")
+
+
+def any_key(value: AnyValue, index: Int) raises -> String:
+    if value.tag != 118:
+        raise Error("any value has no key")
+    if index < 0 or index >= value.number:
+        raise Error("insert index out of range")
+    var reader = Reader(_from_hex(value.text))
+    for _ in range(index):
+        _ = _read_string(reader)
+        _ = _read_any(reader)
+    return _read_string(reader)
+
+
+def split_any_payload(payload: String, offset: Int) raises -> AnyParts:
+    if offset < 0:
+        raise Error("any offset is negative")
+    var raw = _from_hex(payload)
+    var reader = Reader(raw.copy())
+    for _ in range(offset):
+        _ = _read_any(reader)
+    var mid = reader.index
+    var left = _hex_span(raw.copy(), 0, mid)
+    var right = _hex_span(raw.copy(), mid, len(raw))
+    return AnyParts(left, right)
+
+
+def write_any_payload(mut buf: Buf, payload: String, offset: Int, count: Int) raises:
+    if offset < 0 or count < 0:
+        raise Error("any offset is negative")
+    var raw = _from_hex(payload)
+    var reader = Reader(raw.copy())
+    for _ in range(offset):
+        _ = _read_any(reader)
+    var start = reader.index
+    for _ in range(count):
+        _ = _read_any(reader)
+    if reader.remaining() != 0:
+        raise Error("any length does not match its clock length")
+    buf.write_varuint(count)
+    for index in range(start, reader.index):
+        buf.write_byte(Int(raw[index]))
+
+
+def read_any_value(mut reader: Reader) raises -> String:
+    var start = reader.index
+    _ = _read_any(reader)
+    var end = reader.index
+    var raw = List[UInt8]()
+    for index in range(start, end):
+        raw.append(reader.data[index])
+    return _to_hex(raw)
+
+
+def write_any_value(mut buf: Buf, payload: String) raises:
+    var raw = _from_hex(payload)
+    var reader = Reader(raw.copy())
+    _ = _read_any(reader)
+    if reader.remaining() != 0:
+        raise Error("any length does not match its clock length")
+    for index in range(len(raw)):
+        buf.write_byte(Int(raw[index]))
+
+
+def bytes_payload(data: List[UInt8]) -> String:
+    return _to_hex(data)
+
+
+def payload_bytes(payload: String) raises -> List[UInt8]:
+    return _from_hex(payload)
+
+
+def read_bytes_payload(mut reader: Reader) raises -> String:
+    var count = reader.read_varuint()
+    var raw = reader.read_bytes(count)
+    return _to_hex(raw)
+
+
+def write_bytes_payload(mut buf: Buf, payload: String) raises:
+    var raw = _from_hex(payload)
+    buf.write_varuint(len(raw))
+    for index in range(len(raw)):
+        buf.write_byte(Int(raw[index]))
+
+
+def encode_json_payload(values: List[String]) raises -> String:
+    var buf = Buf()
+    for index in range(len(values)):
+        _write_string(buf, values[index])
+    return _to_hex(buf.as_list())
+
+
+def read_json_payload(mut reader: Reader, count: Int) raises -> String:
+    if count < 0:
+        raise Error("struct length must be > 0")
+    var start = reader.index
+    for _ in range(count):
+        _ = _read_string(reader)
+    var end = reader.index
+    var raw = List[UInt8]()
+    for index in range(start, end):
+        raw.append(reader.data[index])
+    return _to_hex(raw)
+
+
+def json_string_at(payload: String, index: Int) raises -> String:
+    if index < 0:
+        raise Error("insert index out of range")
+    var reader = Reader(_from_hex(payload))
+    for _ in range(index):
+        _ = _read_string(reader)
+    return _read_string(reader)
+
+
+def split_json_payload(payload: String, offset: Int) raises -> AnyParts:
+    if offset < 0:
+        raise Error("json offset is negative")
+    var raw = _from_hex(payload)
+    var reader = Reader(raw.copy())
+    for _ in range(offset):
+        _ = _read_string(reader)
+    var mid = reader.index
+    var left = _hex_span(raw.copy(), 0, mid)
+    var right = _hex_span(raw.copy(), mid, len(raw))
+    return AnyParts(left, right)
+
+
+def write_json_payload(mut buf: Buf, payload: String, offset: Int, count: Int) raises:
+    if offset < 0 or count < 0:
+        raise Error("json offset is negative")
+    var raw = _from_hex(payload)
+    var reader = Reader(raw.copy())
+    for _ in range(offset):
+        _ = _read_string(reader)
+    var start = reader.index
+    for _ in range(count):
+        _ = _read_string(reader)
+    if reader.remaining() != 0:
+        raise Error("json length does not match its clock length")
+    buf.write_varuint(count)
+    for index in range(start, reader.index):
+        buf.write_byte(Int(raw[index]))
+
+
+def _json_digits(value: Int) -> String:
+    if value < 0:
+        var negative = String("-")
+        negative += _json_digits(-value)
+        return negative^
+    if value == 0:
+        return "0"
+    var digits = String("0123456789")
+    var raw = digits.as_bytes()
+    var parts = List[Int]()
+    var magnitude = value
+    while magnitude > 0:
+        parts.append(magnitude % 10)
+        magnitude = magnitude // 10
+    var out = String()
+    var index = len(parts) - 1
+    while index >= 0:
+        out += chr(Int(raw[parts[index]]))
+        index -= 1
+    return out^
+
+
+def _json_quote(value: String) raises -> String:
+    var raw = List[UInt8]()
+    raw.append(UInt8(34))
+    var bytes = value.as_bytes()
+    var hexdigits = String("0123456789abcdef")
+    var hex_raw = hexdigits.as_bytes()
+    for index in range(len(bytes)):
+        var byte = Int(bytes[index])
+        if byte == 34 or byte == 92:
+            raw.append(UInt8(92))
+            raw.append(UInt8(byte))
+        elif byte == 8:
+            raw.append(UInt8(92))
+            raw.append(UInt8(98))
+        elif byte == 12:
+            raw.append(UInt8(92))
+            raw.append(UInt8(102))
+        elif byte == 10:
+            raw.append(UInt8(92))
+            raw.append(UInt8(110))
+        elif byte == 13:
+            raw.append(UInt8(92))
+            raw.append(UInt8(114))
+        elif byte == 9:
+            raw.append(UInt8(92))
+            raw.append(UInt8(116))
+        elif byte < 32:
+            raw.append(UInt8(92))
+            raw.append(UInt8(117))
+            raw.append(UInt8(48))
+            raw.append(UInt8(48))
+            raw.append(UInt8(Int(hex_raw[byte // 16])))
+            raw.append(UInt8(Int(hex_raw[byte % 16])))
+        else:
+            raw.append(UInt8(byte))
+    raw.append(UInt8(34))
+    return String(from_utf8=raw[:])
+
+
+def any_to_json(value: AnyValue) raises -> String:
+    if value.tag == 126:
+        return "null"
+    if value.tag == 121:
+        return "false"
+    if value.tag == 120:
+        return "true"
+    if value.tag == 125:
+        return _json_digits(value.number)
+    if value.tag == 119:
+        return _json_quote(value.text)
+    if value.tag == 117:
+        var array_text = String("[")
+        for index in range(value.number):
+            if index > 0:
+                array_text += ","
+            array_text += any_to_json(any_child(value, index))
+        array_text += "]"
+        return array_text^
+    if value.tag == 118:
+        var object_text = String("{")
+        for index in range(value.number):
+            if index > 0:
+                object_text += ","
+            object_text += _json_quote(any_key(value, index))
+            object_text += ":"
+            object_text += any_to_json(any_child(value, index))
+        object_text += "}"
+        return object_text^
+    raise Error("content any is not implemented")
+
+
+def _json_hex_digit(byte: Int) raises -> Int:
+    if byte >= 48 and byte <= 57:
+        return byte - 48
+    if byte >= 97 and byte <= 102:
+        return byte - 87
+    if byte >= 65 and byte <= 70:
+        return byte - 55
+    raise Error("content any is not implemented")
+
+
+def _append_json_utf8(mut raw: List[UInt8], code: Int) raises:
+    if code < 0 or code > 1114111 or (code >= 55296 and code <= 57343):
+        raise Error("content any is not implemented")
+    if code < 128:
+        raw.append(UInt8(code))
+        return
+    if code < 2048:
+        raw.append(UInt8(192 | (code >> 6)))
+        raw.append(UInt8(128 | (code & 63)))
+        return
+    if code < 65536:
+        raw.append(UInt8(224 | (code >> 12)))
+        raw.append(UInt8(128 | ((code >> 6) & 63)))
+        raw.append(UInt8(128 | (code & 63)))
+        return
+    raw.append(UInt8(240 | (code >> 18)))
+    raw.append(UInt8(128 | ((code >> 12) & 63)))
+    raw.append(UInt8(128 | ((code >> 6) & 63)))
+    raw.append(UInt8(128 | (code & 63)))
+
+
+struct _JsonAny:
+    var data: List[UInt8]
+    var at: Int
+
+    def __init__(out self, text: String):
+        self.data = List[UInt8]()
+        self.at = 0
+        var raw = text.as_bytes()
+        for index in range(len(raw)):
+            self.data.append(UInt8(Int(raw[index])))
+
+    def _end(self) -> Bool:
+        return self.at >= len(self.data)
+
+    def _peek(self) raises -> Int:
+        if self._end():
+            raise Error("content any is not implemented")
+        return Int(self.data[self.at])
+
+    def _byte(mut self) raises -> Int:
+        var value = self._peek()
+        self.at += 1
+        return value
+
+    def _skip(mut self):
+        while self.at < len(self.data):
+            var value = Int(self.data[self.at])
+            if value != 32 and value != 9 and value != 10 and value != 13:
+                return
+            self.at += 1
+
+    def _expect(mut self, value: Int) raises:
+        if self._byte() != value:
+            raise Error("content any is not implemented")
+
+    def _literal(mut self, text: String) raises:
+        var raw = text.as_bytes()
+        for index in range(len(raw)):
+            if self._byte() != Int(raw[index]):
+                raise Error("content any is not implemented")
+
+    def _string(mut self) raises -> String:
+        self._expect(34)
+        var raw = List[UInt8]()
+        while True:
+            var value = self._byte()
+            if value == 34:
+                break
+            if value == 92:
+                var esc = self._byte()
+                if esc == 34 or esc == 92 or esc == 47:
+                    raw.append(UInt8(esc))
+                elif esc == 98:
+                    raw.append(UInt8(8))
+                elif esc == 102:
+                    raw.append(UInt8(12))
+                elif esc == 110:
+                    raw.append(UInt8(10))
+                elif esc == 114:
+                    raw.append(UInt8(13))
+                elif esc == 116:
+                    raw.append(UInt8(9))
+                elif esc == 117:
+                    var code = 0
+                    for _ in range(4):
+                        code = code * 16 + _json_hex_digit(self._byte())
+                    _append_json_utf8(raw, code)
+                else:
+                    raise Error("content any is not implemented")
+            elif value < 32:
+                raise Error("content any is not implemented")
+            else:
+                raw.append(UInt8(value))
+        return String(from_utf8=raw[:])
+
+    def _number(mut self) raises -> AnyValue:
+        var sign = 1
+        var value = self._byte()
+        if value == 45:
+            sign = -1
+            value = self._byte()
+        if value < 48 or value > 57:
+            raise Error("content any is not implemented")
+        if value == 48 and not self._end():
+            var leader = Int(self.data[self.at])
+            if leader >= 48 and leader <= 57:
+                raise Error("content any is not implemented")
+        var number = value - 48
+        while not self._end():
+            var nxt = Int(self.data[self.at])
+            if nxt == 46 or nxt == 101 or nxt == 69:
+                raise Error("content any is not implemented")
+            if nxt < 48 or nxt > 57:
+                break
+            if number > 214748364:
+                raise Error("content any is not implemented")
+            self.at += 1
+            number = number * 10 + (nxt - 48)
+        return any_int(number * sign)
+
+    def _object(mut self) raises -> AnyValue:
+        self._expect(123)
+        var keys = List[String]()
+        var values = List[AnyValue]()
+        self._skip()
+        if self._peek() == 125:
+            _ = self._byte()
+            return any_object(keys, values)
+        while True:
+            var key = self._string()
+            self._skip()
+            self._expect(58)
+            self._skip()
+            var item = self._value()
+            keys.append(key)
+            values.append(item)
+            self._skip()
+            var sep = self._byte()
+            if sep == 125:
+                break
+            if sep != 44:
+                raise Error("content any is not implemented")
+            self._skip()
+        return any_object(keys, values)
+
+    def _array(mut self) raises -> AnyValue:
+        self._expect(91)
+        var values = List[AnyValue]()
+        self._skip()
+        if self._peek() == 93:
+            _ = self._byte()
+            return any_array(values)
+        while True:
+            self._skip()
+            values.append(self._value())
+            self._skip()
+            var sep = self._byte()
+            if sep == 93:
+                break
+            if sep != 44:
+                raise Error("content any is not implemented")
+            self._skip()
+        return any_array(values)
+
+    def _value(mut self) raises -> AnyValue:
+        var kind = self._peek()
+        if kind == 34:
+            return any_string(self._string())
+        if kind == 123:
+            return self._object()
+        if kind == 91:
+            return self._array()
+        if kind == 116:
+            self._literal("true")
+            return any_bool(True)
+        if kind == 102:
+            self._literal("false")
+            return any_bool(False)
+        if kind == 110:
+            self._literal("null")
+            return any_null()
+        if kind == 45 or (kind >= 48 and kind <= 57):
+            return self._number()
+        raise Error("content any is not implemented")
+
+    def read(mut self) raises -> AnyValue:
+        self._skip()
+        var value = self._value()
+        self._skip()
+        if not self._end():
+            raise Error("content any is not implemented")
+        return value^
+
+
+def write_embed_json(mut buf: Buf, text: String) raises:
+    var parser = _JsonAny(text)
+    var parsed = parser.read()
+    _write_any(buf, parsed)
+
+
+def read_embed_json(mut reader: Reader) raises -> String:
+    var value = _read_any(reader)
+    return any_to_json(value)
