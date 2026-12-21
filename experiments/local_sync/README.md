@@ -31,6 +31,13 @@ operations. Only the author uses `Journal.edit`. The other replica uses
 `Journal.receive`. A reverse diff containing already-known deletes must leave
 the sender's snapshot unchanged. It creates no new edit or receipt.
 
+The Mojo `Channel` in `local_channel.mojo` can also drive a separate test
+program. Include this directory on the Mojo import path and link
+`transport.c`. Call `local_start` once per process, pass its listener to
+`Channel` and close the server listener after accepting. The channel owns
+the connected descriptor. Run one pair per private working directory and
+remove `peer.sock` between launches.
+
 Each frame carries a four-byte big-endian length and 1–4096 payload bytes.
 The C shim limits each read and write to two bytes to exercise fragmented
 headers and payloads. A 15-second process alarm bounds blocking socket calls.
