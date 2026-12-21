@@ -1633,12 +1633,15 @@ struct Store:
         var right_clock = self.start_clock
         var seen = 0
         while right_client >= 0:
+            # Y.Array inserts immediately after the visible prefix, before
+            # any tombstone at this boundary. Moving past it changes both
+            # origin IDs and the ordering of concurrent replacements.
+            if seen >= index:
+                break
             var loc = self._must_start(right_client, right_clock)
             var block = self._get(loc)
             var width = _element_width(block)
             if width > 0:
-                if seen >= index:
-                    break
                 if seen + width > index:
                     var right_loc = self._split(loc, index - seen)
                     left_client = block.client
@@ -2846,23 +2849,17 @@ struct Store:
             raise Error("delete past end")
         self._merge_pass()
 
-    def apply_update(mut self, data: List[UInt8]) raises:
-        var reader = Reader(data)
-        var incoming = self._read_blocks(reader)
-        var deletes = DeleteSet.read(reader)
-        if reader.remaining() != 0:
-            raise Error("trailing update bytes")
+    def _apply_blocks(mut self, var incoming: List[Block], deletes: DeleteSet) raises:
         for index in range(len(self.pending)):
             incoming.append(self.pending[index])
         self.pending = List[Block]()
-        var guard = 0
-        while True:
+        # Wire order groups blocks by client. Each pass either consumes
+        # at least one block or leaves only unresolved dependencies. A
+        # long chain can require one pass per block on a fresh replica.
+        while len(incoming):
             var before = len(incoming)
             incoming = self._take(incoming)
             if len(incoming) == before:
-                break
-            guard += 1
-            if guard > before + 2:
                 break
         self.pending = incoming^
         for index in range(len(deletes.clients)):
@@ -2872,6 +2869,14 @@ struct Store:
                 self._apply_delete(client, span.clock, span.length)
         self._flush_deletes()
         self._merge_pass()
+
+    def apply_update(mut self, data: List[UInt8]) raises:
+        var reader = Reader(data)
+        var incoming = self._read_blocks(reader)
+        var deletes = DeleteSet.read(reader)
+        if reader.remaining() != 0:
+            raise Error("trailing update bytes")
+        self._apply_blocks(incoming^, deletes)
 
     def encode_update(mut self) raises -> List[UInt8]:
         self._flush_pending()
@@ -2938,26 +2943,7 @@ struct Store:
         var deletes = dec.read_delete_set()
         if dec.remaining() != 0 or not dec.channels_done():
             raise Error("trailing update bytes")
-        for index in range(len(self.pending)):
-            incoming.append(self.pending[index])
-        self.pending = List[Block]()
-        var guard = 0
-        while True:
-            var before = len(incoming)
-            incoming = self._take(incoming)
-            if len(incoming) == before:
-                break
-            guard += 1
-            if guard > before + 2:
-                break
-        self.pending = incoming^
-        for index in range(len(deletes.clients)):
-            var client = deletes.clients[index]
-            for range_index in range(len(deletes.ranges_by_client[index])):
-                var span = deletes.ranges_by_client[index][range_index]
-                self._apply_delete(client, span.clock, span.length)
-        self._flush_deletes()
-        self._merge_pass()
+        self._apply_blocks(incoming^, deletes)
 
     def encode_diff(mut self, state_vector: List[UInt8]) raises -> List[UInt8]:
         self._flush_pending()

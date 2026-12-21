@@ -9,4 +9,6 @@ version = "0.0.0"
 mojo = ">=1.1.0,<2"
 
 [tasks]
-test = "mojo run -I . tests/binary.mojo && mojo run -I . tests/delete_set.mojo && mojo run -I . tests/text.mojo"
+test = "mojo run -I . tests/binary.mojo && mojo run -I . tests/delete_set.mojo && mojo run -I . tests/text.mojo && mojo run -I . tests/simulated.mojo"
+test-journal = "bash tests/journal.sh && bash tests/checkpoint.sh"
+bench-journal = "bash tests/journal_perf.sh"

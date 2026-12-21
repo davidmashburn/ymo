@@ -397,8 +397,10 @@ def check_decode_updates_v2() raises:
     if len(middle_decoded.structs) != 4 or len(middle_decoded.deletes) != 0:
         raise Error("v2 middle mark decode count")
     expect_decode_struct(middle_decoded.structs[0], 1, 0, 1, 4, "v2 middle a")
-    expect_decode_struct(middle_decoded.structs[1], 1, 1, 1, 6, "v2 middle open")
-    expect_decode_struct(middle_decoded.structs[2], 1, 2, 1, 4, "v2 middle b")
+    # Yjs 13.6.33 decodeUpdateV2 returns client clock order here. Both
+    # text records precede the formatting records in the encoded update.
+    expect_decode_struct(middle_decoded.structs[1], 1, 1, 1, 4, "v2 middle b")
+    expect_decode_struct(middle_decoded.structs[2], 1, 2, 1, 6, "v2 middle open")
     expect_decode_struct(middle_decoded.structs[3], 1, 3, 1, 6, "v2 middle close")
     expect_bytes(middle_decoded.encode_v2(), middle_v2, "v2 middle mark rewrite")
 
@@ -1862,7 +1864,9 @@ def check_delta() raises:
         raise Error("apply two at end format")
 
 
-def main() raises:
+# Keep independent cases in bounded functions. Compiling them as one
+# main function can take over 25 minutes on Mojo 1.2.0.
+def _check_updates_and_clocks() raises:
     var empty = Doc(1)
     expect(empty, "", "0000", "empty")
 
@@ -2006,6 +2010,8 @@ def main() raises:
         raise Error("skip")
     expect(skipped, "", "0000", "skip")
 
+
+def _check_merge_and_diff() raises:
     var skipped_item = Doc(1)
     skipped_item.apply_update(from_hex("010201000a0504010474657874014100"))
     if skipped_item.to_string() != "" or skipped_item.state(1) != 0:
@@ -2198,6 +2204,8 @@ def main() raises:
     expect_pair(merged_meta.to_pairs[0], 2, 1, "merge meta to 2")
     expect_pair(merged_meta.to_pairs[1], 1, 2, "merge meta to 1")
 
+
+def _check_update_metadata() raises:
     var gap_meta = parse_update_meta(from_hex("020101000001010105000200"))
     if len(gap_meta.from_pairs) != 1 or len(gap_meta.to_pairs) != 1:
         raise Error("gap meta count")
@@ -2244,7 +2252,8 @@ def main() raises:
     else:
         raise Error("unknown root kind")
 
-    var text_doc = Doc(1)
+
+def _check_undefined_values(mut text_doc: Doc) raises:
     try:
         var empty_values = List[AnyValue]()
         text_doc.insert_any(0, empty_values)
@@ -2343,6 +2352,8 @@ def main() raises:
     if not any_is_undefined(undef_child_read) or undef_child_read.tag == 126:
         raise Error("inner undefined decode")
 
+
+def _check_binary_keys_and_any() raises:
     var byte_keys = List[String]()
     byte_keys.append("b")
     var byte_vals = List[AnyValue]()
@@ -2712,7 +2723,8 @@ def main() raises:
         "merge any stays two structs",
     )
 
-    var map_missing = map_doc(1)
+
+def _check_map_conflicts(mut map_missing: Doc) raises:
     try:
         _ = map_missing.map_get("a")
     except e:
@@ -2870,6 +2882,8 @@ def main() raises:
         "map diff applied bytes",
     )
 
+
+def _check_binary_content() raises:
     var binary_map = map_doc(1)
     binary_map.map_set_bytes("a", from_hex("0102ff"))
     if binary_map.any_length() != 0 or not binary_map.map_has("a"):
@@ -3032,6 +3046,8 @@ def main() raises:
         "merge binary stays two structs",
     )
 
+
+def _check_nested_documents() raises:
     var text_bytes = Doc(1)
     try:
         text_bytes.insert_bytes(0, from_hex("01"))
@@ -3214,6 +3230,8 @@ def main() raises:
     else:
         raise Error("wrong nested type accepted")
 
+
+def _check_embedded_values() raises:
     var embed = Doc(1)
     embed.insert_embed(0, "{\"a\":1}")
     var embed_hex = "0101010005010474657874077b2261223a317d00"
@@ -3369,6 +3387,8 @@ def main() raises:
         raise Error("remark insert accepted")
     expect(bold_hi, "hi", bold_hi_hex, "remark unchanged")
 
+
+def _check_format_changes() raises:
     var whole = Doc(1)
     whole.insert(0, "hi")
     whole.format_range(0, 0, "bold", "true")
@@ -3525,6 +3545,8 @@ def main() raises:
         raise Error("partial bold head delete count")
     expect_decode_delete(partial_head_decoded.deletes[0], 1, 2, 1, "partial bold head delete")
 
+
+def _check_partial_formatting() raises:
     var partial_key = Doc(1)
     partial_key.insert(0, "ab")
     partial_key.format_range(0, 2, "bold", "true")
@@ -3669,6 +3691,8 @@ def main() raises:
         raise Error("replace format false delete count")
     expect_decode_delete(replace_format_decoded.deletes[0], 1, 2, 1, "replace format false delete")
 
+
+def _check_mark_replacement() raises:
     var replace_mark = Doc(1)
     replace_mark.insert_with_mark(0, "hi", "bold", "true")
     replace_mark.format_range(0, 2, "bold", "false")
@@ -3839,6 +3863,8 @@ def main() raises:
         raise Error("format json on map")
     expect_bytes(mark_map.encode_update(), "0000", "mark map unchanged")
 
+
+def _check_snapshot_clocks() raises:
     var snap_empty = empty_snapshot()
     expect_bytes(encode_snapshot(snap_empty), "0000", "empty snapshot")
     if not equal_snapshots(snap_empty, decode_snapshot(from_hex("0000"))):
@@ -3981,6 +4007,8 @@ def main() raises:
     if from_snap_hi.to_string() != "i":
         raise Error("origin delete text")
 
+
+def _check_restore_and_positions() raises:
     var from_snap_world = Doc(1)
     from_snap_world.insert(0, "world!")
     var from_snap_world_before = snapshot(from_snap_world)
@@ -4154,6 +4182,8 @@ def main() raises:
     if relative_equal(rel0, rel1):
         raise Error("relative index equal")
 
+
+def _check_relative_arrays_and_json() raises:
     var rel_array = array_doc(1)
     var rel_values = List[AnyValue]()
     rel_values.append(any_int(1))
@@ -4301,6 +4331,8 @@ def main() raises:
     expect_value(json_mixed_read, 1, 119, 0, "X", "json then any decode string")
     expect_json(json_mixed_read, 2, "2", "json then any decode 2")
 
+
+def _check_subdocuments(mut text_doc: Doc, mut map_missing: Doc) raises:
     var json_empty = array_doc(1)
     var json_none = List[String]()
     json_empty.insert_json(0, json_none)
@@ -4447,6 +4479,8 @@ def main() raises:
     else:
         raise Error("subdoc set on array")
 
+
+def _check_xml_nodes() raises:
     var xml_empty = Doc(1, "xml", "xml")
     expect_bytes(xml_empty.encode_update(), "0000", "empty xml")
     var xml_doc = Doc(1, "xml", "xml")
@@ -4591,6 +4625,8 @@ def main() raises:
         "xml string quote",
     )
 
+
+def _check_xml_strings_and_v2_text() raises:
     var xml_string_hi = Doc(1, "xml", "xml")
     if xml_string_hi.insert_xml_element(0, "p") != 0:
         raise Error("xml string hi clock")
@@ -4739,6 +4775,8 @@ def main() raises:
     )
     expect(v2_del_read, "i", "01020100010104746578740184010001690101010001", "v2 delete apply")
 
+
+def _check_v2_content() raises:
     var v2_embed = Doc(1)
     v2_embed.insert_embed(0, "{\"a\":1}")
     var v2_embed_v1 = String("0101010005010474657874077b2261223a317d00")
@@ -4986,6 +5024,8 @@ def main() raises:
         "convert two attr v2 to v1",
     )
 
+
+def _check_v2_diffs() raises:
     var v2_diff_hi = Doc(1)
     v2_diff_hi.insert(0, "hi")
     expect_bytes(
@@ -5127,6 +5167,8 @@ def main() raises:
     else:
         raise Error("trailing v2 snapshot bytes")
 
+
+def _check_v2_merge() raises:
     var snap_v2_a = Doc(1)
     snap_v2_a.insert(0, "A")
     var snap_v2_b = Doc(2)
@@ -5277,6 +5319,8 @@ def main() raises:
     if snapshot_text(snap_read_hi, snap_read_late) != "i":
         raise Error("snapshot text after delete " + snapshot_text(snap_read_hi, snap_read_late))
 
+
+def _check_snapshot_history() raises:
     var snap_read_merge = Doc(1)
     snap_read_merge.insert(0, "h")
     var snap_read_h = snapshot(snap_read_merge)
@@ -5418,6 +5462,8 @@ def main() raises:
     if not root_is_parent_of(child_hi, 1, 0) or not root_is_parent_of(child_hi, 1, 1):
         raise Error("split hi root parent")
 
+
+def _check_children_and_history() raises:
     var marked = Doc(1)
     marked.insert_with_mark(0, "hi", "bold", "true")
     var mark_children = type_children(marked)
@@ -5573,6 +5619,8 @@ def main() raises:
         "try_gc embed",
     )
 
+
+def _check_split_and_gc() raises:
     var split_hi = Doc(1)
     split_hi.insert(0, "hi")
     split_hi.delete(0, 1)
@@ -5659,3 +5707,31 @@ def main() raises:
     check_cleanup_ytext()
     check_struct_root_connector()
     check_delta()
+
+def main() raises:
+    _check_updates_and_clocks()
+    _check_merge_and_diff()
+    _check_update_metadata()
+    var text_doc = Doc(1)
+    _check_undefined_values(text_doc)
+    _check_binary_keys_and_any()
+    var map_missing = map_doc(1)
+    _check_map_conflicts(map_missing)
+    _check_binary_content()
+    _check_nested_documents()
+    _check_embedded_values()
+    _check_format_changes()
+    _check_partial_formatting()
+    _check_mark_replacement()
+    _check_snapshot_clocks()
+    _check_restore_and_positions()
+    _check_relative_arrays_and_json()
+    _check_subdocuments(text_doc, map_missing)
+    _check_xml_nodes()
+    _check_xml_strings_and_v2_text()
+    _check_v2_content()
+    _check_v2_diffs()
+    _check_v2_merge()
+    _check_snapshot_history()
+    _check_children_and_history()
+    _check_split_and_gc()
