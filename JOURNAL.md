@@ -3,7 +3,10 @@
 The optional `ymo.journal` provider stages an edit on a disposable document
 and publishes one update-v1 packet after SQLite commits. The prototype
 supports one flat Any array or plain text root per stream. It retains the
-full history, including request receipts. The codec has no SQLite dependency.
+full history, including request receipts. Deleting a value does not erase
+its payload from the journal or from checkpoints. Restoring either path
+preserves the deleted content in the full update without emitting a live
+array event. The codec has no SQLite dependency.
 
 ## Try it
 

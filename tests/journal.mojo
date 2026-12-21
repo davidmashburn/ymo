@@ -2,9 +2,21 @@ from std.testing import assert_equal, assert_raises, assert_true
 from std.sys import argv
 from ymo.journal import Journal, Request
 from ymo.doc import insert_edit, insert_any_edit, delete_edit, Edit
-from ymo.any import any_int
-from ymo.doc import Doc, snapshot, equal_snapshots, transact
+from tests.fixtures.simulated import RETAINED_REPLACEMENT
+from ymo.any import any_int, bytes_payload
+from ymo.doc import Doc, array_event, last_transaction, snapshot, equal_snapshots, transact
 from ymo.simulated import reconcile
+
+
+def check_replay(mut restored: Doc) raises:
+    # The deleted 5 is absent from JSON but part of the full update.
+    assert_equal(restored.to_json(), "[9]")
+    assert_equal(bytes_payload(restored.encode_update()), String(RETAINED_REPLACEMENT))
+    assert_equal(array_event(restored), "")
+    var txn = last_transaction(restored)
+    assert_equal(len(txn.before_clients), 0)
+    assert_equal(len(txn.after_clients), 0)
+    assert_equal(len(txn.deletes), 0)
 
 
 def interrupted_dependency(db: Journal) raises:
@@ -27,8 +39,14 @@ def interrupted_dependency(db: Journal) raises:
     assert_equal(db.receive(req, 0, "data", "array", delta), 1)
     assert_equal(db.receive(Request(1, 7, 1, "first"), 1, "data", "array", seed), 2)
     var restored = db.restore(1, 1, "data", "array", 2)
-    assert_equal(restored.to_json(), "[9]")
+    check_replay(restored)
     assert_equal(db.checkpoint(1, 1, "data", "array"), 2)
+    # A public restore may silently fall back to the log. Check the cache itself.
+    var prefix = Doc(1, "data", "array")
+    assert_equal(db._load(1, 2, prefix), 2)
+    assert_equal(bytes_payload(prefix.encode_update()), String(RETAINED_REPLACEMENT))
+    var cached = db.restore(1, 1, "data", "array", 2)
+    check_replay(cached)
 
 
 def delayed_delete(db: Journal) raises:

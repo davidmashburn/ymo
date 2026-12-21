@@ -106,3 +106,15 @@ for (let id = 1; id <= 12; id++) {
 assert.equal(chain.getText('text').toString(), 'abcdefghijkl')
 fixture('CHAIN_V1', Y.encodeStateAsUpdate(chain))
 fixture('CHAIN_V2', Y.encodeStateAsUpdateV2(chain))
+
+// A receiver can get the replacement before its missing seed. Retain both
+// values to check the full update after journal replay and checkpoint restore.
+const retained = new Y.Doc({ gc: false })
+retained.clientID = 7
+const data = retained.getArray('data')
+data.insert(0, [5])
+retained.transact(() => {
+  data.delete(0, 1)
+  data.insert(0, [9])
+})
+fixture('RETAINED_REPLACEMENT', Y.encodeStateAsUpdate(retained))
