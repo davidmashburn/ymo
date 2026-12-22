@@ -97,3 +97,27 @@ Child documents, rich text and undo are outside this Rust test.
 Cargo resolves the pinned Yrs release in a temporary directory. Set
 `YMO_YRS_LOCK` to an existing compatible Cargo.lock to reproduce an offline
 environment together with `CARGO_NET_OFFLINE=true`. Only the tests need Cargo.
+
+## Journal replay with Yrs
+
+Run `pixi run interop-yrs-journal` with the same Cargo setup, a C compiler
+and SQLite. The test creates two temporary databases. Yrs replays a local
+seed and a delete-only row, checking that deletion leaves the vector unchanged.
+In the other direction the journal receives a Yrs suffix and deletion before
+the seed. An incomplete checkpoint must fail. After the missing seed arrives,
+the test checks the stored packet bytes, reopens the database in another
+process and verifies the checkpoint was used. Full replay and cached recovery
+must agree before and after the next local edit. Yrs compares the text and
+vectors after duplicate delivery and after receiving each recovered update.
+
+This exercise covers ASCII text and v1 updates. The separate Yjs array
+oracle covers concurrent array replacements and durable array recovery.
+
+## Any wire fixtures
+
+`node tests/interop/any_contract.cjs --print` emits the three constants for
+`tests/any_contract.mojo` with the same Node setup. The live suite checks
+them against lib0 and Yjs. The document stores the values in one nested
+array so the data passes through the Any encoder, including undefined and
+binary values. The native test also checks preserved NaN bits, signed zero,
+noncanonical integers and rejected inputs.
