@@ -844,7 +844,7 @@ struct Store:
         var total = 0
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -853,8 +853,8 @@ struct Store:
             total += _text_index_width(block)
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         return total
 
@@ -862,7 +862,7 @@ struct Store:
         var out = String()
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -872,8 +872,8 @@ struct Store:
                 out += block.text
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         return out^
 
@@ -884,7 +884,7 @@ struct Store:
         var total = 0
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -893,8 +893,8 @@ struct Store:
             total += _element_width(block)
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         return total
 
@@ -904,7 +904,7 @@ struct Store:
         var seen = 0
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -919,8 +919,8 @@ struct Store:
                 seen += width
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         raise Error("insert index out of range")
 
@@ -939,7 +939,7 @@ struct Store:
         var seen = 0
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -960,8 +960,8 @@ struct Store:
                 seen += width
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         raise Error("insert index out of range")
 
@@ -971,7 +971,7 @@ struct Store:
         var seen = 0
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -986,8 +986,8 @@ struct Store:
                 seen += width
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         raise Error("insert index out of range")
 
@@ -997,7 +997,7 @@ struct Store:
         var seen = 0
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -1013,8 +1013,8 @@ struct Store:
                 seen += width
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         raise Error("insert index out of range")
 
@@ -1081,7 +1081,7 @@ struct Store:
         var seen = 0
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -1096,8 +1096,8 @@ struct Store:
                 seen += width
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         raise Error("insert index out of range")
 
@@ -1601,7 +1601,7 @@ struct Store:
         var seen = 0
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         var active = False
         var current = String()
         while client >= 0:
@@ -1624,8 +1624,8 @@ struct Store:
             seen += width
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         raise Error("insert index out of range")
 
@@ -1640,7 +1640,7 @@ struct Store:
         var cursor_clock = clock
         var found = False
         var last = String()
-        var guard = 0
+        var walk_count = 0
         while cursor_client >= 0:
             var loc = self._loc_start(cursor_client, cursor_clock)
             if loc.client_index < 0:
@@ -1653,8 +1653,8 @@ struct Store:
                 last = _format_projection_value(block)
             cursor_client = block.right_client
             cursor_clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         if not found:
             return False
@@ -1810,7 +1810,7 @@ struct Store:
         var out = String()
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -1820,8 +1820,8 @@ struct Store:
                 out += block.text
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         return out^
 
@@ -1831,7 +1831,7 @@ struct Store:
         var out = List[AnyValue]()
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -1842,8 +1842,8 @@ struct Store:
                     out.append(any_at(block.payload, offset))
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         return out^
 
@@ -1852,7 +1852,7 @@ struct Store:
         root: String, parent_client: Int = -1, parent_clock: Int = 0,
     ) raises -> Loc:
         var loc = self._map_rightmost(root, key, parent_client, parent_clock)
-        var guard = 0
+        var walk_count = 0
         while loc.client_index >= 0:
             var block = self._get(loc)
             var limit = _snapshot_limit(clocks, block.client)
@@ -1860,8 +1860,8 @@ struct Store:
                 if block.left_client < 0:
                     return Loc(-1, -1)
                 loc = self._must_start(block.left_client, block.left_clock)
-                guard += 1
-                if guard > 1000000:
+                walk_count += 1
+                if walk_count > 1000000:
                     raise Error("map chain did not settle")
                 continue
             if self._snapshot_visible(block, clocks, deletes):
@@ -1935,7 +1935,7 @@ struct Store:
         var seen = 0
         var client = self.start_client
         var clock = self.start_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -1950,8 +1950,8 @@ struct Store:
                 seen += width
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         raise Error("insert index out of range")
 
@@ -2554,7 +2554,7 @@ struct Store:
         var pending = String()
         var client = head_client
         var clock = head_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -2595,8 +2595,8 @@ struct Store:
                     out += xml_render_text(self._xml_content_string(block), keys, values)
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 raise Error("XML text walk")
         if len(pending.as_bytes()) > 0:
             out += xml_render_text(pending, keys, values)
@@ -2634,7 +2634,7 @@ struct Store:
         var out = String()
         var client = head_client
         var clock = head_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -2644,8 +2644,8 @@ struct Store:
                 out += self._xml_node(block)
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         return out^
 
@@ -2669,7 +2669,7 @@ struct Store:
     def root_is_parent_of(self, client: Int, clock: Int) -> Bool:
         var current_client = client
         var current_clock = clock
-        var guard = 0
+        var walk_count = 0
         while True:
             var loc = self._loc_start(current_client, current_clock)
             if loc.client_index < 0:
@@ -2681,8 +2681,8 @@ struct Store:
                 return block.parent == self.root
             current_client = block.parent_client
             current_clock = block.parent_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 return False
 
     def is_parent_of(
@@ -2694,7 +2694,7 @@ struct Store:
     ) -> Bool:
         var current_client = child_client
         var current_clock = child_clock
-        var guard = 0
+        var walk_count = 0
         while True:
             var loc = self._loc_start(current_client, current_clock)
             if loc.client_index < 0:
@@ -2706,15 +2706,15 @@ struct Store:
                 return False
             current_client = block.parent_client
             current_clock = block.parent_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 return False
 
     def _children_from(self, head_client: Int, head_clock: Int) raises -> List[TypeChild]:
         var children = List[TypeChild]()
         var client = head_client
         var clock = head_clock
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -2726,8 +2726,8 @@ struct Store:
                 )
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 raise Error("type children did not settle")
         return children^
 
@@ -3299,7 +3299,7 @@ struct Store:
         var client = head_client
         var clock = head_clock
         var total = 0
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -3308,8 +3308,8 @@ struct Store:
             total += _text_index_width(block)
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         return total
 
@@ -3317,7 +3317,7 @@ struct Store:
         var client = head_client
         var clock = head_clock
         var total = 0
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -3326,8 +3326,8 @@ struct Store:
             total += _element_width(block)
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         return total
 
@@ -3335,7 +3335,7 @@ struct Store:
         var client = head_client
         var clock = head_clock
         var out = String()
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -3345,8 +3345,8 @@ struct Store:
                 out += block.text
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         return out^
 
@@ -3356,7 +3356,7 @@ struct Store:
         var client = head_client
         var clock = head_clock
         var seen = 0
-        var guard = 0
+        var walk_count = 0
         while client >= 0:
             var loc = self._loc_start(client, clock)
             if loc.client_index < 0:
@@ -3377,8 +3377,8 @@ struct Store:
                 seen += width
             client = block.right_client
             clock = block.right_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 break
         raise Error("insert index out of range")
 
@@ -3560,14 +3560,14 @@ struct Store:
         var loc = self._map_head(parent, key, parent_client, parent_clock)
         if loc.client_index < 0:
             return Loc(loc.client_index, loc.block_index)
-        var guard = 0
+        var walk_count = 0
         while loc.client_index >= 0:
             var block = self._get(loc)
             if block.right_client < 0:
                 return Loc(loc.client_index, loc.block_index)
             loc = self._must_start(block.right_client, block.right_clock)
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 raise Error("map chain did not settle")
         raise Error("map chain did not settle")
 
@@ -3704,7 +3704,7 @@ struct Store:
                 other_clock = root_head.clock
             var before = List[IdKey]()
             var conflicting = List[IdKey]()
-            var guard = 0
+            var walk_count = 0
             while other_client >= 0:
                 if other_client == right_client and other_clock == right_clock:
                     break
@@ -3732,8 +3732,8 @@ struct Store:
                     break
                 other_client = other.right_client
                 other_clock = other.right_clock
-                guard += 1
-                if guard > 1000000:
+                walk_count += 1
+                if walk_count > 1000000:
                     raise Error("integrate did not settle")
             item.left_client = left_client
             item.left_clock = left_clock
@@ -3968,19 +3968,14 @@ struct Store:
             cursor = block.clock + block.length
 
     def _flush_deletes(mut self) raises:
-        var clients = List[Int]()
-        var clocks = List[Int]()
-        var lengths = List[Int]()
-        for index in range(len(self.pending_deletes.clients)):
-            var client = self.pending_deletes.clients[index]
-            for range_index in range(len(self.pending_deletes.ranges_by_client[index])):
-                var span = self.pending_deletes.ranges_by_client[index][range_index]
-                clients.append(client)
-                clocks.append(span.clock)
-                lengths.append(span.length)
-        self.pending_deletes = DeleteSet()
-        for index in range(len(clients)):
-            self._apply_delete(clients[index], clocks[index], lengths[index])
+        # Replaying a range may queue its still-missing suffix. Drain only
+        # the original batch and keep newly queued ranges for the next pass.
+        var previous = DeleteSet()
+        swap(previous, self.pending_deletes)
+        for index in range(len(previous.clients)):
+            var client = previous.clients[index]
+            for span in previous.ranges_by_client[index]:
+                self._apply_delete(client, span.clock, span.length)
 
     def _can_merge(self, left: Block, right: Block) -> Bool:
         if left.kind == 0 and right.kind == 0:
@@ -4728,7 +4723,7 @@ struct Store:
     def follow_redone(mut self, client: Int, clock: Int) raises -> StateClock:
         var next_client = client
         var next_clock = clock
-        var guard = 0
+        var walk_count = 0
         while True:
             var loc = self._must_contain(next_client, next_clock)
             var block = self._get(loc)
@@ -4739,8 +4734,8 @@ struct Store:
                 return StateClock(block.client, block.clock)
             next_client = block.redone_client
             next_clock = block.redone_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 raise Error("redone did not settle")
 
     def delete_kept(mut self, client: Int, clock: Int, length: Int) raises:
@@ -4753,7 +4748,7 @@ struct Store:
             return
         var end = clock + length
         var cursor = clock
-        var guard = 0
+        var walk_count = 0
         while cursor < end:
             if cursor >= self.state(client):
                 return
@@ -4771,8 +4766,8 @@ struct Store:
             if next <= cursor:
                 raise Error("keep did not advance")
             cursor = next
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 raise Error("keep did not settle")
 
 
@@ -4791,7 +4786,7 @@ struct Store:
     ) raises -> StateClock:
         var side_client = client
         var side_clock = clock
-        var guard = 0
+        var walk_count = 0
         while side_client >= 0:
             var trace_client = side_client
             var trace_clock = side_clock
@@ -4815,8 +4810,8 @@ struct Store:
             else:
                 side_client = stepped.left_client
                 side_clock = stepped.left_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 raise Error("redo did not settle")
         return StateClock(-1, 0)
 
@@ -4995,7 +4990,7 @@ struct Store:
             var left_client = block.client
             var left_clock = block.clock
             var conflict = False
-            var guard = 0
+            var walk_count = 0
             while True:
                 var left_block = self._get(self._must_start(left_client, left_clock))
                 if left_block.right_client < 0:
@@ -5015,8 +5010,8 @@ struct Store:
                     left_client = followed.client
                     left_clock = followed.clock
                     stepped = self._get(self._must_start(left_client, left_clock))
-                guard += 1
-                if guard > 1000000:
+                walk_count += 1
+                if walk_count > 1000000:
                     raise Error("redo did not settle")
             if conflict:
                 return False

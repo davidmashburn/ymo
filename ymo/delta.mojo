@@ -59,7 +59,7 @@ def text_delta(doc: Doc, target: Optional[Target] = None) raises -> List[TextCha
     var result = List[TextChange]()
     var text = String()
     var marks = Dict[String, AnyValue]()
-    var guard = 0
+    var walk_count = 0
     while cursor.client >= 0:
         var loc = doc.store._loc_start(cursor.client, cursor.clock)
         if loc.client_index < 0:
@@ -86,8 +86,8 @@ def text_delta(doc: Doc, target: Optional[Target] = None) raises -> List[TextCha
                 else:
                     marks[item.payload] = value
         cursor = StateClock(item.right_client, item.right_clock)
-        guard += 1
-        if guard > _WALK_LIMIT:
+        walk_count += 1
+        if walk_count > _WALK_LIMIT:
             raise Error("text delta walk did not settle")
     _flush_text(result, text, marks)
     return result^
@@ -301,7 +301,7 @@ def _historical_text_delta(
     var result = List[TextChange]()
     var text = String()
     var marks = Dict[String, AnyValue]()
-    var guard = 0
+    var walk_count = 0
     while cursor.client >= 0:
         var item = doc.store._get(doc.store._must_start(cursor.client, cursor.clock))
         if item.kind == _CONTENT_STRING:
@@ -352,8 +352,8 @@ def _historical_text_delta(
                     else:
                         marks[item.payload] = value
         cursor = StateClock(item.right_client, item.right_clock)
-        guard += 1
-        if guard > _WALK_LIMIT:
+        walk_count += 1
+        if walk_count > _WALK_LIMIT:
             raise Error("historical text delta walk did not settle")
     _flush_text(result, text, marks)
     return result^

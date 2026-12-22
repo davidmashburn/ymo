@@ -1796,14 +1796,14 @@ struct Doc:
             retained.add(span.client, span.clock, span.length)
             var client = block.parent_client
             var clock = block.parent_clock
-            var guard = 0
+            var walk_count = 0
             while client >= 0:
                 var parent = self.store._get(self.store._must_start(client, clock))
                 retained.add(client, clock, 1)
                 client = parent.parent_client
                 clock = parent.parent_clock
-                guard += 1
-                if guard > 1000000:
+                walk_count += 1
+                if walk_count > 1000000:
                     raise Error("cyclic undo retention")
         retained.sort_and_merge()
         return retained^
@@ -1920,7 +1920,7 @@ struct Doc:
             var wanted = _follow_position_item(self, scope.client, scope.clock, True)
             var client = parent_client
             var clock = parent_clock
-            var guard = 0
+            var walk_count = 0
             while client >= 0:
                 var parent = self.store._get(self.store._must_start(client, clock))
                 var followed = _follow_position_item(self, client, clock, True)
@@ -1928,8 +1928,8 @@ struct Doc:
                     return True
                 client = parent.parent_client
                 clock = parent.parent_clock
-                guard += 1
-                if guard > 1000000:
+                walk_count += 1
+                if walk_count > 1000000:
                     raise Error("cyclic undo scope")
         return False
 
@@ -2038,7 +2038,7 @@ struct Doc:
                 var span = ds.ranges_by_client[index][range_index]
                 var cursor = span.clock
                 var end = span.clock + span.length
-                var guard = 0
+                var walk_count = 0
                 while cursor < end:
                     var loc = self.store._must_contain(client, cursor)
                     var block = self.store._get(loc)
@@ -2050,8 +2050,8 @@ struct Doc:
                         raise Error("undo span")
                     spans.append(_Span(client, cursor, piece))
                     cursor = piece_end
-                    guard += 1
-                    if guard > 1000000:
+                    walk_count += 1
+                    if walk_count > 1000000:
                         raise Error("undo span")
         return spans^
 
@@ -3742,7 +3742,7 @@ def _visible_index_length(doc: Doc) -> Int:
     var total = 0
     var client = doc.store.start_client
     var clock = doc.store.start_clock
-    var guard = 0
+    var walk_count = 0
     while client >= 0:
         var loc = doc.store._loc_start(client, clock)
         if loc.client_index < 0:
@@ -3751,8 +3751,8 @@ def _visible_index_length(doc: Doc) -> Int:
         total += _position_width(block)
         client = block.right_client
         clock = block.right_clock
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             break
     return total
 
@@ -3822,7 +3822,7 @@ def _position_head(doc: Doc, target: Target) -> StateClock:
 def _position_length(doc: Doc, target: Target) raises -> Int:
     var next = _position_head(doc, target)
     var total = 0
-    var guard = 0
+    var walk_count = 0
     while next.client >= 0:
         var loc = doc.store._loc_start(next.client, next.clock)
         if loc.client_index < 0:
@@ -3830,8 +3830,8 @@ def _position_length(doc: Doc, target: Target) raises -> Int:
         var block = doc.store._get(loc)
         total += _position_width(block)
         next = StateClock(block.right_client, block.right_clock)
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("position did not settle")
     return total
 
@@ -3845,7 +3845,7 @@ def _relative_from_target_index(doc: Doc, target: Target, index: Int, assoc: Int
             return _relative_position(target, assoc)
         search -= 1
     var next = _position_head(doc, target)
-    var guard = 0
+    var walk_count = 0
     while next.client >= 0:
         var loc = doc.store._loc_start(next.client, next.clock)
         if loc.client_index < 0:
@@ -3858,8 +3858,8 @@ def _relative_from_target_index(doc: Doc, target: Target, index: Int, assoc: Int
         if block.right_client < 0 and assoc < 0:
             return _relative_position(target, assoc, block.client, block.clock + block.length - 1)
         next = StateClock(block.right_client, block.right_clock)
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("position did not settle")
     return _relative_position(target, assoc)
 
@@ -3881,7 +3881,7 @@ def _follow_position_item(doc: Doc, client: Int, clock: Int, follow: Bool) raise
     if client < 0 or clock < 0:
         raise Error("invalid position id")
     var next = StateClock(client, clock)
-    var guard = 0
+    var walk_count = 0
     while True:
         if doc.store.state(next.client) <= next.clock:
             raise Error("missing position")
@@ -3894,8 +3894,8 @@ def _follow_position_item(doc: Doc, client: Int, clock: Int, follow: Bool) raise
         if not follow or block.redone_client < 0:
             return next
         next = StateClock(block.redone_client, block.redone_clock + next.clock - block.clock)
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("redone position did not settle")
 
 
@@ -3919,7 +3919,7 @@ def absolute_position(
                 index += 1
         var left_client = block.left_client
         var left_clock = block.left_clock
-        var guard = 0
+        var walk_count = 0
         while left_client >= 0:
             var left_loc = doc.store._loc_start(left_client, left_clock)
             if left_loc.client_index < 0:
@@ -3928,8 +3928,8 @@ def absolute_position(
             index += _position_width(left)
             left_client = left.left_client
             left_clock = left.left_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 raise Error("position did not settle")
         return AbsolutePosition(target, index, pos.assoc)
     var target: Target
@@ -4493,7 +4493,7 @@ def _json_array(
         var first = doc.store._get(head)
         client = first.client
         clock = first.clock
-    var guard = 0
+    var walk_count = 0
     while client >= 0:
         var loc = doc.store._loc_start(client, clock)
         if loc.client_index < 0:
@@ -4522,8 +4522,8 @@ def _json_array(
                 wrote = True
         client = block.right_client
         clock = block.right_clock
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("type children did not settle")
     out += "]"
     return out^
@@ -4605,7 +4605,7 @@ def log_type(
         var child_count = 0
         var content_count = 0
         var next = head
-        var guard = 0
+        var walk_count = 0
         while next.client >= 0:
             var loc = doc.store._loc_start(next.client, next.clock)
             if loc.client_index < 0:
@@ -4622,14 +4622,14 @@ def log_type(
                     content += _log_content_detail(block)
                     content_count += 1
             next = StateClock(block.right_client, block.right_clock)
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 raise Error("type children did not settle")
         return children + content + "]}"
     var out = String("children")
     var client = head.client
     var clock = head.clock
-    var guard = 0
+    var walk_count = 0
     while client >= 0:
         var loc = doc.store._loc_start(client, clock)
         if loc.client_index < 0:
@@ -4640,13 +4640,13 @@ def log_type(
             out += _log_line(block.client, block.clock, block.length, block.deleted)
         client = block.right_client
         clock = block.right_clock
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("type children did not settle")
     out += "\ncontent"
     client = head.client
     clock = head.clock
-    guard = 0
+    walk_count = 0
     while client >= 0:
         var loc = doc.store._loc_start(client, clock)
         if loc.client_index < 0:
@@ -4655,8 +4655,8 @@ def log_type(
         _append_log_content(out, block)
         client = block.right_client
         clock = block.right_clock
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("type children did not settle")
     return out^
 
@@ -5086,7 +5086,7 @@ def _make_text_event(doc: Doc, target: Target, mut changes: List[TextChange], mu
     var head = _position_head(doc, target)
     var client = head.client
     var clock = head.clock
-    var guard = 0
+    var walk_count = 0
     while client >= 0:
         var loc = doc.store._loc_start(client, clock)
         if loc.client_index < 0:
@@ -5097,8 +5097,8 @@ def _make_text_event(doc: Doc, target: Target, mut changes: List[TextChange], mu
         _observe_text_block(delta, doc, block)
         client = next_client
         clock = next_clock
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("event walk")
     var payload = delta.finish()
     redundant = delta.redundant^
@@ -5187,7 +5187,7 @@ def _make_array_event(doc: Doc, target: Target) raises -> String:
     var head = _position_head(doc, target)
     var client = head.client
     var clock = head.clock
-    var guard = 0
+    var walk_count = 0
     while client >= 0:
         var loc = doc.store._loc_start(client, clock)
         if loc.client_index < 0:
@@ -5198,8 +5198,8 @@ def _make_array_event(doc: Doc, target: Target) raises -> String:
         _observe_array_block(delta, doc, block)
         client = next_client
         clock = next_clock
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("event walk")
     return delta.finish()
 
@@ -5243,7 +5243,7 @@ def _map_change(
     if added:
         var prev_client = item.left_client
         var prev_clock = item.left_clock
-        var guard = 0
+        var walk_count = 0
         while prev_client >= 0:
             var left_loc = doc.store._must_start(prev_client, prev_clock)
             var left_block = doc.store._get(left_loc)
@@ -5251,8 +5251,8 @@ def _map_change(
                 break
             prev_client = left_block.left_client
             prev_clock = left_block.left_clock
-            guard += 1
-            if guard > 1000000:
+            walk_count += 1
+            if walk_count > 1000000:
                 raise Error("event walk")
         if deleted_now:
             if prev_client < 0:
@@ -5326,7 +5326,7 @@ def _xml_child_delta(
         var head_block = doc.store._get(head)
         client = head_block.client
         clock = head_block.clock
-    var guard = 0
+    var walk_count = 0
     while client >= 0:
         var loc = doc.store._loc_start(client, clock)
         if loc.client_index < 0:
@@ -5338,8 +5338,8 @@ def _xml_child_delta(
             _observe_xml_child(delta, doc, block)
         client = next_client
         clock = next_clock
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("event walk")
     return delta.finish()
 
@@ -5437,7 +5437,7 @@ def _to_delta_from(doc: Doc, head_client: Int, head_clock: Int) raises -> String
     var out = _DeltaOut()
     var client = head_client
     var clock = head_clock
-    var guard = 0
+    var walk_count = 0
     while client >= 0:
         var loc = doc.store._loc_start(client, clock)
         if loc.client_index < 0:
@@ -5456,8 +5456,8 @@ def _to_delta_from(doc: Doc, head_client: Int, head_clock: Int) raises -> String
                 out.add_format(block.payload, _format_projection_value(block))
         client = next_client
         clock = next_clock
-        guard += 1
-        if guard > 1000000:
+        walk_count += 1
+        if walk_count > 1000000:
             raise Error("event walk")
     return out.finish()
 
