@@ -1,0 +1,12 @@
+[workspace]
+authors = ["David Mashburn <david.n.mashburn@gmail.com>"]
+channels = ["https://conda.modular.com/max", "conda-forge"]
+name = "ymo"
+platforms = ["osx-arm64", "linux-64"]
+version = "0.0.0"
+
+[dependencies]
+mojo = ">=1.1.0,<2"
+
+[tasks]
+test = "sh tests/run.sh"
