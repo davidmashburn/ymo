@@ -223,9 +223,17 @@ an API or treating remote input as trusted.
 
 For a separate Rust interoperability check, run `pixi run interop-yrs` with Cargo installed. It builds a temporary Yrs 0.28.2 peer.
 
+See the [compiler checks](experiments/compiler/README.md) for the isolated
+scalar union trial and [store measurements](experiments/store/README.md)
+for the compaction workload. The [formula example](tests/formula_collaboration.mojo)
+shares text, dataset identity and settings. It keeps evaluation and cursors
+local and tests selective undo after reconnecting.
+
 ## Durable array trial
 
 The [SQLite journal](JOURNAL.md) stages local edits, recovers saved updates
 and checks retries against durable receipts. Run `pixi run --locked test-journal`
 and `pixi run --locked experiments/local_sync/run.sh` for the separate storage
-and two-process checks. The core document API does not require SQLite.
+and two-process checks. Run
+`pixi run interop-yrs-journal` to replay journal rows and recovered text
+against Yrs. The core document API does not require SQLite.
