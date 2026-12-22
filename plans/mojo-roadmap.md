@@ -1,5 +1,20 @@
 # Adopt Mojo features without changing Yjs behavior
 
+## Results on December 22, 2026
+
+The implementation and reproducible checks are on [main at `6e3be01`](https://github.com/davidmashburn/ymo/tree/6e3be01283dd2d08feaf45534a527adaaab72935). The baseline was `10d4df1`. On macOS arm64 with Mojo 1.2.0, all 63 baseline and 66 final native suites passed. Both runs matched 106 XML and 88 typed embed projections. All 59 live differential cases passed with Yjs 13.6.33. The export inventory accounted for all 103 names, subject to the limits in the feature ledger.
+
+- [Any codec](https://github.com/davidmashburn/ymo/blob/6e3be01283dd2d08feaf45534a527adaaab72935/tests/any_contract.mojo) checks the same raw, v1 and v2 bytes on the baseline and candidate, plus malformed input and noncanonical values. The [nightly scalar experiment](https://github.com/davidmashburn/ymo/tree/6e3be01283dd2d08feaf45534a527adaaab72935/experiments/compiler) passed five suites. Stable compilers reject the union syntax. Keep the existing public representation.
+- [Store compaction](https://github.com/davidmashburn/ymo/tree/6e3be01283dd2d08feaf45534a527adaaab72935/experiments/store) separates payload operations from links while retaining public block fields for filters. The old 128-item workload aborted. In-place merging completed through 256 items. Reordered v1 and v2 deliveries converge with matching snapshot clocks and deletions and no pending work.
+- The [formula trial](https://github.com/davidmashburn/ymo/blob/6e3be01283dd2d08feaf45534a527adaaab72935/tests/formula_collaboration.mojo) verifies offline edits, local selective undo and a fresh reader. It uses a synthetic evaluator, independent local cursor state and direct update exchange. It does not integrate an application or an awareness provider.
+- The [journal trial](persistence-and-sync.md) now includes an independent Yrs replay. A precompiled package worked in an external consumer. Six focused suites passed on both Mojo 1.1.0 and the December 21 nightly.
+
+### Remaining conditions
+
+Keep document mutation synchronous. Revisit a cancellable adapter when a consumer needs remote networking and the toolchain can run suspended tasks. None of the tested async entry points ran. Revisit the Doc layout when struct extensions and access control are supported. Keep numeric and recursive payload migration conditional on the scalar compiler gate and on measured ownership and memory costs. Application policies are tracked in the journal plan.
+
+## Original proposal
+
 Proposed on December 17, 2026. The observed implementation, tests, `FEATURES.md` and Pixi files were uncommitted over `main` at `210d0c7`. That commit alone cannot reproduce this snapshot. The local lock selected Mojo 1.2.0 despite the README mentioning 1.1. Before any experiment, identify the implementation revision or record a source and fixture digest. Recheck the feature ledger against the actual tree.
 
 Keep document mutation deterministic and synchronous. Yjs 13.6.33 wire fixtures and convergence behavior define correctness. Yrs can serve as an independent oracle. Continue interoperability, transaction and differential testing while Mojo evolves.
@@ -35,4 +50,4 @@ The [Mojo roadmap](https://mojolang.org/project/roadmap/#phase-2) has no deliver
 
 Use the same small examples across Moxi, ymo and Mojj. Run each separately on the locked compiler and an isolated nightly. Record compiler build, target, flags, exit status, diagnostics and observed output. Distinguish unsupported syntax, accepted syntax, correct execution and expected compile failures. Start with a payload round trip and an omitted match case. Add an owned dynamic callback with a destructor, collection borrows across growth and removal, disjoint versus overlapping mutations, and cancellation during suspension as specifications appear. Keep nightly results advisory. Require the relevant project checks on a supported compiler before changing defaults.
 
-No compatibility suite, provider or alternative representation was run for this proposal. The first deliverable is a reproducible fixture baseline, followed by the smallest codec comparison.
+At proposal time, no compatibility suite, provider or alternative representation had been run for this plan. The first deliverable is a reproducible fixture baseline, followed by the smallest codec comparison.

@@ -12,11 +12,17 @@ Ymo’s [optional provider](https://github.com/davidmashburn/ymo/blob/10d4df1bfe
 - The original journal rejected a valid merge of the first and third text edits. The [regression test](https://github.com/davidmashburn/ymo/blob/10d4df1bfeebbdcddf4c54f20dd719ad626b8326/tests/journal.mojo) now checks that a duplicate leaves one receipt, a checkpoint waits for the second edit, and both replay paths recover `abc`. The durable Yjs run passed again after the fix, including 296 delete-only notifications.
 - On the corrected tree, Mojo 1.1.0 and 1.2.0 passed the SQLite fault, contention, and checkpoint tests and the [two-process reconnect trial](https://github.com/davidmashburn/ymo/blob/10d4df1bfeebbdcddf4c54f20dd719ad626b8326/experiments/local_sync/README.md). Both peers reached `[1,2,7,4,5]` at revision 3 after restart and retry. The short benchmark retained 129 records in both modes. The longer growth measurements in the provider guide come from earlier runs.
 
+### Independent replay on December 22, 2026
+
+On [main at `6e3be01`](https://github.com/davidmashburn/ymo/tree/6e3be01283dd2d08feaf45534a527adaaab72935/tests/interop/journal), `pixi run interop-yrs-journal` passed with Yrs 0.28.2. A fresh process recovered a local delete-only change and a second stream with a Yrs suffix and deletion delivered before the missing seed. It verified that incomplete checkpointing failed and that a complete checkpoint was used. Cached and full replay agreed before and after the next edit. Yrs checked duplicate delivery, text and state vectors. This covers ASCII text and v1 journal packets.
+
+The final macOS arm64 run also passed the eight bidirectional Yrs exchanges, both 10,192-row Yjs array runs, the SQLite tests and the two-process reconnect trial. Both peers reached revision 3 with `[1,2,7,4,5]` after retry.
+
 ### Before using this in an application
 
 1. Define who can edit each stream, how writer IDs survive restart, and when a stale UI revision invalidates a command. Test a retry after a lost acknowledgement and a concurrent replacement. If one value must win per cell, choose a stable cell identity and conflict rule first.
 2. Choose a retention policy before storing sensitive data. Deleted values remain recoverable in the log and checkpoints. Any pruning design must preserve pending updates, offline reconciliation, retry receipts and the agreed historical read window.
-3. Keep the current socket trial local to cooperating peers. Require authentication, bounded resource use and disconnect handling before admitting remote clients. Test the target filesystem and failure model before promising power-loss durability. Linux and an independent Yrs replay of these journal scenarios remain unverified.
+3. Keep the current socket trial local to cooperating peers. Require authentication, bounded resource use and disconnect handling before admitting remote clients. Test the target filesystem and failure model before promising power-loss durability. Linux, power-loss behavior and Yrs journal replay for arrays remain unverified.
 
 ## Original baseline and first edit
 
