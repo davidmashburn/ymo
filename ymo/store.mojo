@@ -72,6 +72,67 @@ struct TextPosition:
         self.raw_values = List[String]()
 
 
+# Content operations never inspect deletion state, links or clock identity.
+# Keep the flat Block fields available to existing filters and observers.
+comptime _DELETED = 1
+comptime _JSON = 2
+comptime _BINARY = 3
+comptime _STRING = 4
+comptime _EMBED = 5
+comptime _FORMAT = 6
+comptime _TYPE = 7
+comptime _ANY = 8
+comptime _DOC = 9
+
+
+def _can_slice(kind: Int) -> Bool:
+    return kind == GC_REF or kind == _DELETED or kind == _JSON or kind == _STRING or kind == _ANY
+
+
+def _check_split_kind(kind: Int) raises:
+    if _can_slice(kind):
+        return
+    if kind == _BINARY:
+        raise Error("content binary cannot be split")
+    if kind == _TYPE:
+        raise Error("content type cannot be split")
+    if kind == _EMBED:
+        raise Error("content embed cannot be split")
+    if kind == _FORMAT:
+        raise Error("content format cannot be split")
+    if kind == _DOC:
+        raise Error("content doc cannot be split")
+    raise Error("unknown content kind")
+
+
+def _split_content(kind: Int, mut text: String, mut payload: String,
+                   mut tail_text: String, mut tail_payload: String, diff: Int) raises:
+    if kind == _STRING:
+        var parts = split_utf16(text, diff)
+        text = parts.left
+        tail_text = parts.right
+    elif kind == _ANY:
+        var parts = split_any_payload(payload, diff)
+        payload = parts.left
+        tail_payload = parts.right
+    elif kind == _JSON:
+        var parts = split_json_payload(payload, diff)
+        payload = parts.left
+        tail_payload = parts.right
+    else:
+        # GC and deleted content carry only a length.
+        tail_text = String()
+        tail_payload = String()
+
+
+def _merge_content(kind: Int, mut text: String, mut payload: String,
+                   tail_text: String, tail_payload: String):
+    if kind == _STRING:
+        text += tail_text
+    elif kind == _ANY or kind == _JSON:
+        payload += tail_payload
+
+
 struct Block(ImplicitlyCopyable):
     var client: Int
     var clock: Int
@@ -3125,17 +3186,8 @@ struct Store:
         return loc^
 
     def _split(mut self, loc: Loc, diff: Int) raises -> Loc:
-        var left = self._get(loc)
-        if left.kind == 3:
-            raise Error("content binary cannot be split")
-        if left.kind == 7:
-            raise Error("content type cannot be split")
-        if left.kind == 5:
-            raise Error("content embed cannot be split")
-        if left.kind == 6:
-            raise Error("content format cannot be split")
-        if left.kind == 9:
-            raise Error("content doc cannot be split")
+        ref left = self.blocks[loc.client_index][loc.block_index]
+        _check_split_kind(left.kind)
         if diff <= 0 or diff >= left.length:
             raise Error("split offset")
         var right = left
@@ -3147,35 +3199,17 @@ struct Store:
         right.origin_clock = left.clock + diff - 1
         right.left_client = left.client
         right.left_clock = left.clock
-        if left.kind == 4:
-            var parts = split_utf16(left.text, diff)
-            left.text = parts.left
-            right.text = parts.right
-        elif left.kind == 8:
-            var parts = split_any_payload(left.payload, diff)
-            left.payload = parts.left
-            right.payload = parts.right
-        elif left.kind == 2:
-            var parts = split_json_payload(left.payload, diff)
-            left.payload = parts.left
-            right.payload = parts.right
-        else:
-            right.text = ""
-            right.payload = String()
+        _split_content(left.kind, left.text, left.payload, right.text, right.payload, diff)
         left.length = diff
         var far_client = right.right_client
         var far_clock = right.right_clock
         left.right_client = right.client
         left.right_clock = right.clock
-        self._set(loc, left)
-        self.blocks[loc.client_index].insert(loc.block_index + 1, right)
-        if far_client >= 0:
-            var far = self._loc_start(far_client, far_clock)
-            if far.client_index >= 0:
-                var far_block = self._get(far)
-                far_block.left_client = right.client
-                far_block.left_clock = right.clock
-                self._set(far, far_block)
+        # The insertion can move every block. Retain IDs only across it.
+        var client = right.client
+        var clock = right.clock
+        self.blocks[loc.client_index].insert(loc.block_index + 1, right^)
+        self._relink_left(far_client, far_clock, client, clock)
         return Loc(loc.client_index, loc.block_index + 1)
 
     def _clean_end(mut self, client: Int, clock: Int) raises -> Loc:
@@ -3951,18 +3985,7 @@ struct Store:
     def _can_merge(self, left: Block, right: Block) -> Bool:
         if left.kind == 0 and right.kind == 0:
             return left.client == right.client and left.clock + left.length == right.clock
-        if (
-            left.kind == 3
-            or right.kind == 3
-            or left.kind == 7
-            or right.kind == 7
-            or left.kind == 5
-            or right.kind == 5
-            or left.kind == 6
-            or right.kind == 6
-            or left.kind == 9
-            or right.kind == 9
-        ):
+        if not _can_slice(left.kind):
             return False
         if left.client != right.client or left.kind != right.kind or left.deleted != right.deleted:
             return False
@@ -3981,47 +4004,37 @@ struct Store:
             right.right_origin_clock,
         )
 
+    def _relink_left(mut self, client: Int, clock: Int, left_client: Int, left_clock: Int):
+        if client >= 0:
+            var far = self._loc_start(client, clock)
+            if far.client_index >= 0:
+                ref neighbor = self.blocks[far.client_index][far.block_index]
+                neighbor.left_client = left_client
+                neighbor.left_clock = left_clock
+
     def _merge_pass(mut self) raises:
         if self.defer_merge:
             return
-        var changed = True
-        while changed:
-            changed = False
-            var client_index = 0
-            while client_index < len(self.client_ids):
-                var block_index = 0
-                while block_index < len(self.blocks[client_index]) - 1:
-                    var left = self._get(Loc(client_index, block_index))
-                    var right = self._get(Loc(client_index, block_index + 1))
-                    if self._can_merge(left, right):
-                        if left.kind == 4:
-                            left.text += right.text
-                        elif left.kind == 8 or left.kind == 2:
-                            left.payload += right.payload
-                        if right.keep:
-                            left.keep = True
-                        left.length += right.length
-                        left.right_client = right.right_client
-                        left.right_clock = right.right_clock
-                        self._set(Loc(client_index, block_index), left)
-                        if right.right_client >= 0:
-                            var far = self._loc_start(right.right_client, right.right_clock)
-                            if far.client_index >= 0:
-                                var far_block = self._get(far)
-                                far_block.left_client = left.client
-                                far_block.left_clock = left.clock
-                                self._set(far, far_block)
-                        var kept = List[Block]()
-                        for index in range(len(self.blocks[client_index])):
-                            if index != block_index + 1:
-                                kept.append(self.blocks[client_index][index])
-                        self.blocks[client_index] = kept^
-                        changed = True
-                        break
-                    block_index += 1
-                if changed:
-                    break
-                client_index += 1
+        for ci in range(len(self.client_ids)):
+            var bi = 0
+            while bi + 1 < len(self.blocks[ci]):
+                if not self._can_merge(self.blocks[ci][bi], self.blocks[ci][bi + 1]):
+                    bi += 1
+                    continue
+                # Take ownership before borrowing the survivor. pop can shift
+                # both the next item and the distant neighbor we need to fix.
+                var right = self.blocks[ci].pop(bi + 1)
+                ref left = self.blocks[ci][bi]
+                _merge_content(left.kind, left.text, left.payload, right.text, right.payload)
+                left.keep = left.keep or right.keep
+                left.length += right.length
+                left.right_client = right.right_client
+                left.right_clock = right.right_clock
+                var client = left.client
+                var clock = left.clock
+                self._relink_left(right.right_client, right.right_clock, client, clock)
+                # Retry this pair. The survivor's start, origins and deletion
+                # state are unchanged. No earlier pair can become mergeable.
 
     def try_gc(mut self) raises:
         self.try_gc(self.integrated_delete_set(), self.gc_filter)
