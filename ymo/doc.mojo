@@ -1770,19 +1770,19 @@ struct Doc:
         # A failed callback must not skip another manager's capture before GC.
         var selected = self._undo_index
         var failure: Optional[String] = None
-        try:
-            for index in range(max(1, len(self._undo_slots))):
-                self._activate_manager(index)
-                try:
-                    if destroy:
-                        destroy_undo(self)
-                    else:
-                        self._capture_transaction()
-                        self._flush_undo_events()
-                except e:
-                    failure = String(e)
-        finally:
-            self._activate_manager(selected)
+        for index in range(max(1, len(self._undo_slots))):
+            self._activate_manager(index)
+            try:
+                if destroy:
+                    destroy_undo(self)
+                else:
+                    self._capture_transaction()
+                    self._flush_undo_events()
+            except e:
+                failure = String(e)
+        # Each fallible call above is caught inside the loop. Restore the
+        # caller's selection before propagating any saved callback failure.
+        self._activate_manager(selected)
         if failure:
             raise Error(failure.value())
 
