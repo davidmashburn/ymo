@@ -10,3 +10,6 @@ mojo = ">=1.1.0,<2"
 
 [tasks]
 test = "sh tests/run.sh"
+interop = "sh tests/interop/run.sh"
+interop-yrs = "sh tests/interop/run_yrs.sh"
+interop-exports = "env YMO_CHECK_EXPORTS=1 sh tests/run.sh tests/typed_embed.mojo tests/xml_rich.mojo"

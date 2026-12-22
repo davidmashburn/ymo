@@ -37,3 +37,6 @@ awk '$1 != "typed-wire" && $1 != "xml-wire"' "$work/results"
 if [ "$rc" -ne 0 ]; then
     exit "$rc"
 fi
+if [ "${YMO_CHECK_EXPORTS:-0}" = 1 ]; then
+    node tests/interop/exports.cjs "$work/results"
+fi
