@@ -2,7 +2,23 @@
 
 Proposed December 17, 2026. The first consumer is the [Moxi numerical scratchpad](https://github.com/davidmashburn/moxi/blob/project-planning/docs/design/collaborative-scratchpad.md). Prove that an acknowledged edit survives restart and that offline peers can reconcile. Keep this provider outside the Yjs codec and document core. It advances the [synchronization proposal](mojo-roadmap.md#separate-synchronization-provider) without waiting for async support.
 
-## Baseline and first edit
+## Prototype implemented on December 22, 2026
+
+Ymo’s [optional provider](https://github.com/davidmashburn/ymo/blob/10d4df1bfeebbdcddf4c54f20dd719ad626b8326/JOURNAL.md) supports one flat Any array or plain text root per stream. The core works without SQLite. The implementation on `main` includes the Mojo 1.1 undo fix (`bc127db`), recovery and two-peer trial (`bd700c1`), and admission of merged updates with missing clocks (`10d4df1`). The original proposal below records the starting assumptions.
+
+### Evidence from the merge review
+
+- All 63 native suites passed on `bd700c1` with Mojo 1.2.0 on macOS arm64. The export checks matched 106 XML and 88 typed embed projections. The direct and SQLite runs each matched 10,192 Yjs 13.6.33 array rows with seed 17 and 400 random cases.
+- The original journal rejected a valid merge of the first and third text edits. The [regression test](https://github.com/davidmashburn/ymo/blob/10d4df1bfeebbdcddf4c54f20dd719ad626b8326/tests/journal.mojo) now checks that a duplicate leaves one receipt, a checkpoint waits for the second edit, and both replay paths recover `abc`. The durable Yjs run passed again after the fix, including 296 delete-only notifications.
+- On the corrected tree, Mojo 1.1.0 and 1.2.0 passed the SQLite fault, contention, and checkpoint tests and the [two-process reconnect trial](https://github.com/davidmashburn/ymo/blob/10d4df1bfeebbdcddf4c54f20dd719ad626b8326/experiments/local_sync/README.md). Both peers reached `[1,2,7,4,5]` at revision 3 after restart and retry. The short benchmark retained 129 records in both modes. The longer growth measurements in the provider guide come from earlier runs.
+
+### Before using this in an application
+
+1. Define who can edit each stream, how writer IDs survive restart, and when a stale UI revision invalidates a command. Test a retry after a lost acknowledgement and a concurrent replacement. If one value must win per cell, choose a stable cell identity and conflict rule first.
+2. Choose a retention policy before storing sensitive data. Deleted values remain recoverable in the log and checkpoints. Any pruning design must preserve pending updates, offline reconciliation, retry receipts and the agreed historical read window.
+3. Keep the current socket trial local to cooperating peers. Require authentication, bounded resource use and disconnect handling before admitting remote clients. Test the target filesystem and failure model before promising power-loss durability. Linux and an independent Yrs replay of these journal scenarios remain unverified.
+
+## Original baseline and first edit
 
 The Mojo 1.2.0 implementation, tests and lockfile inspected over `main` at `210d0c7` were uncommitted. Pin a reproducible revision or record source and fixture digests before testing. In `ymo/doc.mojo`, `transact` applies edits in sequence before returning encoded bytes. A failed edit or append could leave the live document ahead of durable storage. Test that failure first.
 

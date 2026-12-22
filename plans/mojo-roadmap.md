@@ -23,9 +23,9 @@ When payload unions work, prototype just null, undefined and boolean cases insid
 
 ## Separate synchronization provider
 
-The [persistence and sync trial](persistence-and-sync.md) starts with one array replacement, a SQLite journal and deterministic delivery faults. Establish recovery and convergence before adding real sockets or a shared formula.
+The [persistence and sync trial](persistence-and-sync.md) now covers array replacement, a SQLite journal, deterministic delivery faults and a two-process Unix socket trial. The application still needs a policy for concurrent replacements and retained data.
 
-First connect two documents through an in-memory queue. Exchange state vectors and diffs, disconnect, edit both replicas, reconnect and replay duplicates. Then test an async transport adapter with cancellation, persistence replay and delayed delivery. Serialize document mutations and keep transport, awareness, presence and server policy outside the core Yjs export ledger. A distributed runtime does not establish protocol compatibility.
+The in-memory queue exercises state vectors, diffs, offline edits, reconnection and duplicate delivery. If a consumer needs asynchronous networking, test a transport adapter with cancellation, persistence replay and delayed delivery. Serialize document mutations and keep transport, awareness, presence and server policy outside the core Yjs export ledger. A distributed runtime does not establish protocol compatibility.
 
 For the joint Moxi and Mojj trial, replicate formula text, dataset identity and version, plus the agreed evaluation settings. Leave cursors in awareness and numerical intermediates local. Reconnect after concurrent edits and verify that both views receive the same document. Undo one local edit without rolling back a remote edit. Evaluator results must never be written back as fresh edits by default.
 
