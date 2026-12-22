@@ -75,7 +75,9 @@ visible revision answer different questions.
 - A writer can die after commit and before returning. Check the stable request
   on restart. Recover by replaying the committed packets. Present success,
   notify observers and send outbound updates only after commit.
-- A peer can send a suffix before its dependencies. The journal preserves it.
+- A peer can send a suffix before its dependencies or merge nonadjacent
+  updates into a packet with a Skip marker. The journal retains the packet
+  and integrates the pending items when the missing clocks arrive.
   Continue receiving missing updates, but defer local writes and checkpoints
   while dependencies are unresolved. Even another actor's suffix may refer
   to a clock that a stale local writer could otherwise reuse. Client IDs must

@@ -79,6 +79,7 @@ sqlite3 "$db" 'UPDATE ymo_head SET version=99'
 sqlite3 "$db" 'UPDATE ymo_head SET version=1; DELETE FROM ymo_updates WHERE seq=1'
 "$tmp/run" "$db" invalid
 "$tmp/run" "$tmp/dependencies.db" pending
+"$tmp/run" "$tmp/merged-gap.db" merged-gap
 "$tmp/run" "$tmp/late-delete.db" late-delete
 "$tmp/run" "$tmp/admission.db" admission
 sqlite3 "$tmp/other.db" 'CREATE TABLE unrelated(n)'

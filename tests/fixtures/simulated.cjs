@@ -118,3 +118,19 @@ retained.transact(() => {
   data.insert(0, [9])
 })
 fixture('RETAINED_REPLACEMENT', Y.encodeStateAsUpdate(retained))
+
+// Merging nonadjacent packets preserves the missing clock as a Skip.
+const writer = new Y.Doc()
+writer.clientID = 7
+const letters = writer.getText('data')
+const packets = []
+writer.on('update', update => packets.push(update))
+for (const ch of 'abc') letters.insert(letters.length, ch)
+const gap = Y.mergeUpdates([packets[0], packets[2]])
+const reader = new Y.Doc()
+Y.applyUpdate(reader, gap)
+assert.equal(reader.getText('data').toString(), 'a')
+Y.applyUpdate(reader, packets[1])
+assert.equal(reader.getText('data').toString(), 'abc')
+fixture('TEXT_GAP', gap)
+fixture('TEXT_MISSING', packets[1])

@@ -3,7 +3,7 @@
 from std.ffi import external_call
 from ymo.binary import bytes_equal
 from ymo.doc import Doc, Edit, Transaction, transact
-from ymo.store import decode_update
+from ymo.store import SKIP_REF, decode_update
 
 # Yjs update-v1 content references for the flat roots supported here.
 comptime _DELETED = 1
@@ -19,6 +19,10 @@ def _check_update(root: String, kind: String, data: List[UInt8]) raises:
     var expected = _ANY if kind == "array" else _STRING
     var decoded = decode_update(data)
     for block in decoded.blocks:
+        # A merged packet can skip clocks that will arrive separately.
+        # The decoder validates the range. Only real items have a root.
+        if block.kind == SKIP_REF:
+            continue
         if block.kind != expected and block.kind != _DELETED:
             raise Error("unexpected content for journal root")
         if block.has_parent_sub or block.parent_client >= 0:

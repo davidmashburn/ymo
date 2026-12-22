@@ -2,8 +2,8 @@ from std.testing import assert_equal, assert_raises, assert_true
 from std.sys import argv
 from ymo.journal import Journal, Request
 from ymo.doc import insert_edit, insert_any_edit, delete_edit, Edit
-from tests.fixtures.simulated import RETAINED_REPLACEMENT
-from ymo.any import any_int, bytes_payload
+from tests.fixtures.simulated import RETAINED_REPLACEMENT, TEXT_GAP, TEXT_MISSING
+from ymo.any import any_int, bytes_payload, payload_bytes
 from ymo.doc import Doc, array_event, last_transaction, snapshot, equal_snapshots, transact
 from ymo.simulated import reconcile
 
@@ -48,6 +48,31 @@ def interrupted_dependency(db: Journal) raises:
     assert_equal(bytes_payload(prefix.encode_update()), String(RETAINED_REPLACEMENT))
     var cached = db.restore(1, 1, "data", "array", 2)
     check_replay(cached)
+
+
+def merged_gap(db: Journal) raises:
+    # Yjs merged the first and third updates from the same writer.
+    var gap = payload_bytes(String(TEXT_GAP))
+    var req = Request(1, 7, 1, "first and third")
+    with assert_raises():
+        _ = db.receive(req, 0, "data", "array", gap)
+    assert_equal(db.head(), 0)
+    assert_equal(db.receive(req, 0, "data", "text", gap), 1)
+    assert_equal(db.receive(req, 0, "data", "text", gap), 1)
+    var partial = db.restore(1, 8, "data", "text", 1)
+    assert_equal(partial.to_string(), "a")
+    assert_equal(len(partial.store.pending), 1)
+    with assert_raises():
+        _ = db.checkpoint(1, 8, "data", "text")
+    var missing = payload_bytes(String(TEXT_MISSING))
+    assert_equal(db.receive(Request(1, 7, 2, "second"), 1, "data", "text", missing), 2)
+    assert_equal(db.checkpoint(1, 8, "data", "text"), 2)
+    var cached = db.restore(1, 8, "data", "text", 2)
+    var full = db.restore(1, 8, "data", "text", 2, use_checkpoint=False)
+    assert_equal(cached.to_string(), "abc")
+    assert_equal(full.to_string(), "abc")
+    assert_equal(len(cached.store.pending), 0)
+    print("PASS merged Yjs update with a missing clock, retry and checkpoint")
 
 
 def delayed_delete(db: Journal) raises:
@@ -308,6 +333,9 @@ def main() raises:
         return
     if args[2] == "late-delete":
         delayed_delete(db)
+        return
+    if args[2] == "merged-gap":
+        merged_gap(db)
         return
     if args[2] == "pending":
         interrupted_dependency(db)
