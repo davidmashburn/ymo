@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 node tests/interop/inventory.cjs
+node tests/interop/any_contract.cjs
 node tests/interop/text_changes.cjs
 node tests/interop/snapshot_delta.cjs
 node tests/interop/observer_edits.cjs

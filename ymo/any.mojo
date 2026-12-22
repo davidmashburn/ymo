@@ -4,6 +4,10 @@ from std.memory import bitcast
 from ymo.binary import MAX_SAFE_INTEGER, Buf, Reader
 
 
+comptime ANY_UNDEFINED = 127
+comptime ANY_NULL = 126
+comptime ANY_FALSE = 121
+comptime ANY_TRUE = 120
 comptime ANY_BIGINT = 122
 comptime _NEGATIVE_ZERO_TEXT = "-0"
 
@@ -20,15 +24,15 @@ struct AnyValue(ImplicitlyCopyable):
 
 
 def any_null() -> AnyValue:
-    return AnyValue(126, 0, String())
+    return AnyValue(ANY_NULL, 0, String())
 
 
 def any_undefined() -> AnyValue:
-    return AnyValue(127, 0, String())
+    return AnyValue(ANY_UNDEFINED, 0, String())
 
 
 def any_is_undefined(value: AnyValue) -> Bool:
-    return value.tag == 127
+    return value.tag == ANY_UNDEFINED
 
 
 
@@ -44,8 +48,8 @@ def any_bigint(value: Int) -> AnyValue:
 
 def any_bool(value: Bool) -> AnyValue:
     if value:
-        return AnyValue(120, 1, String())
-    return AnyValue(121, 0, String())
+        return AnyValue(ANY_TRUE, 1, String())
+    return AnyValue(ANY_FALSE, 0, String())
 
 
 def any_string(value: String) -> AnyValue:
@@ -166,7 +170,10 @@ def _write_hex(mut buf: Buf, text: String) raises:
 
 
 def _write_any(mut buf: Buf, value: AnyValue) raises:
-    if value.tag == 127 or value.tag == 126 or value.tag == 121 or value.tag == 120:
+    if (
+        value.tag == ANY_UNDEFINED or value.tag == ANY_NULL
+        or value.tag == ANY_FALSE or value.tag == ANY_TRUE
+    ):
         buf.write_byte(value.tag)
         return
     if value.tag == 116:
@@ -215,9 +222,9 @@ def _read_any_at_depth(mut reader: Reader, depth: Int) raises -> AnyValue:
     if depth >= _MAX_ANY_DEPTH:
         raise Error("Any exceeds depth limit")
     var tag = reader.read_byte()
-    if tag == 127:
+    if tag == ANY_UNDEFINED:
         return any_undefined()
-    if tag == 126:
+    if tag == ANY_NULL:
         return any_null()
     if tag == 116:
         var count = reader.read_varuint()
@@ -240,9 +247,9 @@ def _read_any_at_depth(mut reader: Reader, depth: Int) raises -> AnyValue:
         return AnyValue(124, 0, _to_hex(reader.read_bytes(4)))
     if tag == 123:
         return AnyValue(123, 0, _to_hex(reader.read_bytes(8)))
-    if tag == 121:
+    if tag == ANY_FALSE:
         return any_bool(False)
-    if tag == 120:
+    if tag == ANY_TRUE:
         return any_bool(True)
     if tag == 119:
         return any_string(_read_string(reader))
@@ -756,11 +763,11 @@ def _json_quote(value: String) raises -> String:
 
 
 def any_to_json(value: AnyValue) raises -> String:
-    if value.tag == 126:
+    if value.tag == ANY_NULL:
         return "null"
-    if value.tag == 121:
+    if value.tag == ANY_FALSE:
         return "false"
-    if value.tag == 120:
+    if value.tag == ANY_TRUE:
         return "true"
     if value.tag == 125:
         return _json_digits(value.number)
@@ -783,7 +790,7 @@ def any_to_json(value: AnyValue) raises -> String:
             if index > 0:
                 array_text += ","
             var child = any_child(value, index)
-            array_text += "null" if child.tag == 127 else any_to_json(child)
+            array_text += "null" if child.tag == ANY_UNDEFINED else any_to_json(child)
         array_text += "]"
         return array_text^
     if value.tag == 118:
@@ -798,7 +805,7 @@ def any_to_json(value: AnyValue) raises -> String:
         for at in range(len(order)):
             var index = order[at]
             var child = children[index]
-            if child.tag == 127:
+            if child.tag == ANY_UNDEFINED:
                 continue
             if written > 0:
                 object_text += ","
