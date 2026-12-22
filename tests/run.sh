@@ -11,7 +11,13 @@ runner="$work/runner.mojo"
 body="$work/body"
 printf '\ndef main() raises:\n    var failures = 0\n' > "$body"
 if [ "$#" -eq 0 ]; then
-    set -- tests/*.mojo
+    # Transcript drivers and SQLite programs have their own harnesses.
+    for path in tests/*.mojo; do
+        case "$path" in
+            tests/array_oracle.mojo|tests/array_oracle_durable.mojo|tests/journal.mojo|tests/journal_perf.mojo) continue ;;
+        esac
+        set -- "$@" "$path"
+    done
 fi
 for path do
     name=$(basename "$path" .mojo)

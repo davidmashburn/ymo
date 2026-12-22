@@ -222,3 +222,10 @@ library is still under development. Review the inventory before relying on
 an API or treating remote input as trusted.
 
 For a separate Rust interoperability check, run `pixi run interop-yrs` with Cargo installed. It builds a temporary Yrs 0.28.2 peer.
+
+## Durable array trial
+
+The [SQLite journal](JOURNAL.md) stages local edits, recovers saved updates
+and checks retries against durable receipts. Run `pixi run --locked test-journal`
+and `pixi run --locked experiments/local_sync/run.sh` for the separate storage
+and two-process checks. The core document API does not require SQLite.
